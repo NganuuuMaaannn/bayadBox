@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "bayadBox",
+    "name": "BayadBox",
     "slug": "bayadBox",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -37,6 +37,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0515d445-e702-4c8e-9a02-1f063c0cffba"
+      }
     }
   }
 }
