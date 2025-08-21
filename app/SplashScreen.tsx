@@ -1,7 +1,7 @@
-import React, { useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { useRootNavigationState, useRouter } from "expo-router";
 import { VideoView, useVideoPlayer } from "expo-video";
-import { useRouter, useRootNavigationState } from "expo-router";
+import React from "react";
+import { StyleSheet, View } from "react-native";
 
 export default function SplashScreen() {
   const player = useVideoPlayer(require("@/assets/images/BayadBox.mp4"), (p) => {
@@ -11,10 +11,8 @@ export default function SplashScreen() {
   const router = useRouter();
   const rootNavigation = useRootNavigationState();
 
-  // Listen for end of video
   player.addListener("playToEnd", () => {
     if (rootNavigation?.key) {
-      // ✅ ensures router is mounted
       router.replace("/login");
     }
   });
@@ -25,7 +23,7 @@ export default function SplashScreen() {
         player={player}
         style={styles.video}
         contentFit="cover"
-        nativeControls={false}   // ✅ this disables native controls
+        nativeControls={false}
         />
     </View>
   );
