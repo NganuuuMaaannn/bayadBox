@@ -14,6 +14,12 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { doc, setDoc } from "firebase/firestore"; 
+import { db } from "../../firebase/firebaseConfig";
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+import { createUserWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../../firebase/firebaseConfig";
+
 export default function App() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -34,7 +40,7 @@ export default function App() {
     }
 
     let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ["images"],
+      mediaTypes: "images",
       allowsEditing: true,
       aspect: [4, 3],
       quality: 1,
@@ -46,7 +52,7 @@ export default function App() {
   };
 
 
-  const handleSignUp = () => {
+  const handleSignUp = async () => {
     if (password.length < 8) {
       Alert.alert("Error", "Password must be at least 8 characters long.");
       return;
@@ -60,14 +66,38 @@ export default function App() {
       return;
     }
 
-    console.log("First:", firstName);
-    console.log("Last:", lastName);
-    console.log("Email:", email);
-    console.log("ID Type:", idType);
-    console.log("Password:", password);
-    console.log("ID Image:", idImage);
+    // console.log("First:", firstName);
+    // console.log("Last:", lastName);
+    // console.log("Email:", email);
+    // console.log("ID Type:", idType);
+    // console.log("Password:", password);
+    // console.log("ID Image:", idImage);
 
-    Alert.alert("Success", "Account created successfully!");
+    try {
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const uid = userCredential.user.uid;
+  
+      const response = await fetch(idImage);
+      const blob = await response.blob();
+      const fileRef = storageRef(getStorage(), `ids/${uid}_${idType}.jpg`);
+      await uploadBytes(fileRef, blob);
+      const downloadURL = await getDownloadURL(fileRef);
+  
+      await setDoc(doc(db, "users", uid), {
+        firstName,
+        lastName,
+        email,
+        idType,
+        idImageUrl: downloadURL,
+        createdAt: new Date().toISOString(),
+      });
+  
+      Alert.alert("Success", "Account created!");
+      router.push("/login");
+    } catch (error: any) {
+      Alert.alert("Error", error.message);
+    }
+
   };
 
   return (
