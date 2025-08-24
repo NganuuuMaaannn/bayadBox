@@ -1,0 +1,105 @@
+import { Ionicons } from "@expo/vector-icons";
+import { Tabs } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+
+export default function TabsLayout() {
+  return (
+    <SafeAreaProvider>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarShowLabel: true,
+          tabBarStyle: {
+            height: 60,
+            borderTopLeftRadius: 20,
+            borderTopRightRadius: 20,
+            backgroundColor: "#fff",
+            position: "absolute",
+          },
+          tabBarActiveTintColor: "#5C2018",
+          tabBarInactiveTintColor: "gray",
+        }}
+      >
+        <Tabs.Screen
+          name="home"
+          options={{
+            title: "Home",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="home" size={size} color={color} />
+            ),
+          }}
+        />
+
+        <Tabs.Screen
+          name="topup"
+          options={{
+            title: "Top-Up History",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="card" size={size} color={color} />
+            ),
+          }}
+        />
+
+        <Tabs.Screen
+          name="qr"
+          options={{
+            title: "QR",
+            tabBarIcon: ({ focused }) => (
+              <View
+                style={[
+                  styles.qrButton,
+                  { borderColor: focused ? "#5C2018" : "#999" },
+                ]}
+              >
+                <Ionicons
+                  name="qr-code"
+                  size={28}
+                  color={focused ? "#5C2018" : "#999"}
+                />
+              </View>
+            ),
+            tabBarLabel: ({ focused }) => (
+              <Text style={{ color: focused ? "#5C2018" : "gray", fontSize: 12 }}>
+                QR
+              </Text>
+            ),
+          }}
+        />
+
+        <Tabs.Screen
+          name="trips"
+          options={{
+            title: "Trip History",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="map" size={size} color={color} />
+            ),
+          }}
+        />
+
+        <Tabs.Screen
+          name="profile"
+          options={{
+            title: "Profile",
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="person" size={size} color={color} />
+            ),
+          }}
+        />
+      </Tabs>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  qrButton: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "#fff",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 35,
+    borderWidth: 2,
+  },
+});
