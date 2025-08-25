@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
+import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -18,16 +19,25 @@ const tripHistory: HistoryItem[] = [
 ];
 
 const topUpHistory: HistoryItem[] = [
-  { id: "1", date: "May 4, 2025", description: "7 - Eleven Cabantian", amount: "₱ 100.00" },
-  { id: "2", date: "May 25, 2025", description: "7 - Eleven Cabantian", amount: "₱ 100.00" },
-  { id: "3", date: "April 1, 2025", description: "7 - Eleven Cabantian", amount: "₱ 50.00" },
-  { id: "4", date: "April 8, 2025", description: "7 - Eleven Cabantian", amount: "₱ 100.00" },
+  { id: "1", date: "May 4, 2025", description: "GCash", amount: "₱ 100.00" },
+  { id: "2", date: "May 25, 2025", description: "GCash", amount: "₱ 100.00" },
+  { id: "3", date: "April 1, 2025", description: "GCash", amount: "₱ 50.00" },
+  { id: "4", date: "April 8, 2025", description: "GCash", amount: "₱ 100.00" },
 ];
 
 export default function HomeScreen() {
+  const router = useRouter();
+
+  const handleTopup = async () => {
+    router.replace("/(usertabs)/topup");
+  }
+
+  const handleTrip = async () => {
+    router.replace("/(usertabs)/trips");
+  }
+
   return (
     <SafeAreaView style={styles.container}>
-      {/* Fixed RFID Balance Card */}
       <View style={styles.balanceCard}>
         <View>
           <Text style={styles.balanceLabel}>RFID BALANCE</Text>
@@ -39,36 +49,18 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Scrollable Content */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={styles.scrollContainer}
         showsVerticalScrollIndicator={false}
       >
-        {/* Trip History */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>TRIP HISTORY</Text>
-            <Text style={styles.seeAll}>SEE ALL</Text>
-          </View>
-          <View style={styles.card}>
-            {tripHistory.map((item) => (
-              <View key={item.id} style={styles.historyRow}>
-                <Text style={styles.historyDate}>{item.date}</Text>
-                <View style={styles.historyBottomRow}>
-                  <Text style={styles.historyDesc}>{item.description}</Text>
-                  <Text style={styles.tripHistoryAmount}>{item.amount}</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        </View>
-
         {/* Top-Up History */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>TOP-UP HISTORY</Text>
-            <Text style={styles.seeAll}>SEE ALL</Text>
+            <Text style={styles.topUpTitle}>TOP-UP HISTORY</Text>
+            <TouchableOpacity onPress={handleTopup}>
+              <Text style={styles.topUpSeeAll}>SEE ALL</Text>
+            </TouchableOpacity>
           </View>
           <View style={styles.card}>
             {topUpHistory.map((item) => (
@@ -77,6 +69,27 @@ export default function HomeScreen() {
                 <View style={styles.historyBottomRow}>
                   <Text style={styles.historyDesc}>{item.description}</Text>
                   <Text style={styles.topupHistoryAmount}>{item.amount}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Trip History */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.tripTitle}>TRIP HISTORY</Text>
+            <TouchableOpacity onPress={handleTrip}>
+              <Text style={styles.tripSeeAll}>SEE ALL</Text>
+            </TouchableOpacity>  
+          </View>
+          <View style={styles.card}>
+            {tripHistory.map((item) => (
+              <View key={item.id} style={styles.historyRow}>
+                <Text style={styles.historyDate}>{item.date}</Text>
+                <View style={styles.historyBottomRow}>
+                  <Text style={styles.historyDesc}>{item.description}</Text>
+                  <Text style={styles.tripHistoryAmount}>{item.amount}</Text>
                 </View>
               </View>
             ))}
@@ -112,7 +125,7 @@ const styles = StyleSheet.create({
   },
   topUpButton: {
     backgroundColor: "white",
-    paddingHorizontal: 20,
+    paddingHorizontal: 30,
     paddingVertical: 10,
     borderRadius: 20,
     flexDirection: "row",
@@ -131,7 +144,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   section: {
-    marginTop: 10,
+    marginTop: 0,
   },
   sectionHeader: {
     flexDirection: "row",
@@ -139,19 +152,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginBottom: 10,
   },
-  sectionTitle: {
+  topUpTitle: {
     fontSize: 16,
     fontWeight: "bold",
   },
-  seeAll: {
+  tripTitle: {
+    fontSize: 16,
+    fontWeight: "bold",
+    marginTop: 20,
+  },
+  topUpSeeAll: {
     color: "#5D0A0A",
     fontWeight: "bold",
     fontSize: 16,
   },
+  tripSeeAll: {
+    color: "#5D0A0A",
+    fontWeight: "bold",
+    fontSize: 16,
+    marginTop: 20,
+  },
   card: {
     backgroundColor: "#fff",
     borderRadius: 10,
-    padding: 20,
+    padding: 15,
     shadowOpacity: 0.2,
     shadowRadius: 0.3,
     elevation: 8,
