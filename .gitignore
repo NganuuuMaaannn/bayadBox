@@ -5,11 +5,16 @@ node_modules/
 
 # Expo
 .expo/
+.expo-shared/
 dist/
 web-build/
 expo-env.d.ts
+.expo-dev-cache/
+.expo-cache/
 
-# Native
+# Native (generated if you eject)
+android/
+ios/
 .kotlin/
 *.orig.*
 *.jks
@@ -21,19 +26,23 @@ expo-env.d.ts
 # Metro
 .metro-health-check*
 
-# debug
+# debug / logs
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+expo-debug.log
 
-# macOS
+# macOS / Windows junk
 .DS_Store
+Thumbs.db
 *.pem
 
 # local env files
+.env
 .env*.local
 
 # typescript
 *.tsbuildinfo
 
+# Example apps
 app-example
