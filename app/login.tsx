@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useRouter, type Href } from "expo-router";
 import React, { useState } from 'react';
 import {
   Image,
@@ -24,7 +24,7 @@ export default function App() {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       console.log("Logged in:", userCredential.user.uid);
-      router.replace("/(usertabs)/home");
+      router.replace("/(usertabs)/home" as Href);
   
     } catch (err: any) {
       console.error("Login error:", err.message);
