@@ -15,10 +15,9 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
 import { doc, setDoc } from "firebase/firestore"; 
-import { db } from "@/firebase/firebaseConfig";
+import { db, auth } from "@/firebase/firebaseConfig";
 import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { auth } from "@/firebase/firebaseConfig";
 
 export default function App() {
   const [firstName, setFirstName] = useState("");

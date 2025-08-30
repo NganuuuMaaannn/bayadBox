@@ -2,17 +2,16 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useState, useEffect } from "react";
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { getAuth, signOut } from "firebase/auth";
-import { getFirestore, doc, getDoc } from "firebase/firestore";
+import { signOut } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
 import { useRouter } from "expo-router";
 
-const auth = getAuth();
-const db = getFirestore();
-const router = useRouter();
+import { auth, db } from "@/firebase/firebaseConfig"; // ✅ use your config exports
 
 export default function TripHistoryScreen() {
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const router = useRouter(); // ✅ hook inside component
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -42,7 +41,7 @@ export default function TripHistoryScreen() {
   const handleLogout = async () => {
     try {
       await signOut(auth);
-      router.replace("/login"); 
+      router.replace("/login"); // adjust this path to your actual login route
     } catch (err) {
       console.error("Logout error:", err);
     }
@@ -55,8 +54,8 @@ export default function TripHistoryScreen() {
         <Image
           source={
             userData?.idImageUrl
-              ? { uri: userData.idImageUrl } //kani kay ang naa mismo sa firestore
-              : require("@/assets/images/profile.jpg") //change to default ni sean ha katung empty person gani
+              ? { uri: userData.idImageUrl }
+              : require("@/assets/images/profile.jpg")
           }
           style={styles.profileImage}
         />
@@ -68,12 +67,8 @@ export default function TripHistoryScreen() {
               <Text style={styles.profileName}>
                 {userData.firstName} {userData.lastName}
               </Text>
-              <Text style={styles.profileSub}>
-                RFID: {userData.rfid} {/*wala pay available na rfid */}
-              </Text>
-              <Text style={styles.profileSub}>
-                {userData.email} {/*sample rani sa pagfetch ug data */}
-              </Text>
+              <Text style={styles.profileSub}>RFID: {userData.rfid}</Text>
+              <Text style={styles.profileSub}>{userData.email}</Text>
               <View style={styles.verifyRow}>
                 <Ionicons name="checkmark-circle" size={14} color="white" />
                 <Text style={styles.verifiedText}> Student Verified</Text>
@@ -126,10 +121,7 @@ export default function TripHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: "#F2F4F8" 
-  },
+  container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerCard: {
     backgroundColor: "#6E1E1E",
     padding: 16,
@@ -144,35 +136,13 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     marginRight: 12,
   },
-  profileDetails: {
-    flex: 1,
-  },
-  profileName: { 
-    color: "white", 
-    fontSize: 16, 
-    fontWeight: "bold" 
-  },
-  profileSub: { 
-    color: "#ccc", 
-    fontSize: 12, 
-    marginTop: 2 
-  },
-  verifyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginTop: 4,
-  },
-  verifiedText: {
-    color: "white",
-    fontSize: 12,
-  },
-  scrollArea: {
-    flex: 1,
-  },
-  scrollContainer: { 
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-  },
+  profileDetails: { flex: 1 },
+  profileName: { color: "white", fontSize: 16, fontWeight: "bold" },
+  profileSub: { color: "#ccc", fontSize: 12, marginTop: 2 },
+  verifyRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  verifiedText: { color: "white", fontSize: 12 },
+  scrollArea: { flex: 1 },
+  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
   card: {
     backgroundColor: "white",
     borderRadius: 10,
@@ -186,19 +156,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 3,
   },
-  cardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  cardText: {
-    fontSize: 14,
-    fontWeight: "500",
-    marginLeft: 10,
-    color: "#333",
-  },
-  divider: {
-    height: 1,
-    backgroundColor: "#ccc",
-    marginVertical: 20,
-  },
+  cardRow: { flexDirection: "row", alignItems: "center" },
+  cardText: { fontSize: 14, fontWeight: "500", marginLeft: 10, color: "#333" },
+  divider: { height: 1, backgroundColor: "#ccc", marginVertical: 20 },
 });

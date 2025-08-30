@@ -1,7 +1,30 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import {
+  StyleSheet,
+  Text,
+  View,
+  Pressable,
+  PressableProps,
+} from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import React from "react";
+
+// Custom tab bar button that disables ripple + opacity
+const NoEffectTabBarButton = React.forwardRef<any, PressableProps>(
+  ({ children, ...props }, ref) => (
+    <Pressable
+      ref={ref}
+      {...props}
+      android_ripple={undefined}
+      style={[props.style as any, { opacity: 1 }]}
+    >
+      {children}
+    </Pressable>
+  )
+);
+
+NoEffectTabBarButton.displayName = "NoEffectTabBarButton";
 
 export default function TabsLayout() {
   return (
@@ -19,6 +42,9 @@ export default function TabsLayout() {
           },
           tabBarActiveTintColor: "#5C2018",
           tabBarInactiveTintColor: "gray",
+
+          // 👇 plug in our custom button
+          tabBarButton: (props) => <NoEffectTabBarButton {...props} />,
         }}
       >
         <Tabs.Screen
