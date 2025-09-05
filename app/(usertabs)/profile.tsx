@@ -1,10 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState, useEffect } from "react";
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, ActivityIndicator } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 import { signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
-import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { auth, db } from "@/firebase/firebaseConfig"; // ✅ use your config exports
 
@@ -121,7 +121,10 @@ export default function TripHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#F2F4F8" },
+  container: { 
+    flex: 1, 
+    backgroundColor: "#F2F4F8" 
+  },
   headerCard: {
     backgroundColor: "#6E1E1E",
     padding: 16,
@@ -136,13 +139,34 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     marginRight: 12,
   },
-  profileDetails: { flex: 1 },
-  profileName: { color: "white", fontSize: 16, fontWeight: "bold" },
-  profileSub: { color: "#ccc", fontSize: 12, marginTop: 2 },
-  verifyRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  verifiedText: { color: "white", fontSize: 12 },
-  scrollArea: { flex: 1 },
-  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
+  profileDetails: { 
+    flex: 1 
+  },
+  profileName: { 
+    color: "white", 
+    fontSize: 16, 
+    fontWeight: "bold" 
+  },
+  profileSub: { 
+    color: "#ccc", 
+    fontSize: 12, 
+    marginTop: 2 },
+  verifyRow: { 
+    flexDirection: "row", 
+    alignItems: "center", 
+    marginTop: 4 
+  },
+  verifiedText: { 
+    color: "white", 
+    fontSize: 12 
+  },
+  scrollArea: { 
+    flex: 1 
+  },
+  scrollContainer: { 
+    paddingHorizontal: 16, 
+    paddingBottom: 20 
+  },
   card: {
     backgroundColor: "white",
     borderRadius: 10,
@@ -156,7 +180,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 3,
   },
-  cardRow: { flexDirection: "row", alignItems: "center" },
-  cardText: { fontSize: 14, fontWeight: "500", marginLeft: 10, color: "#333" },
-  divider: { height: 1, backgroundColor: "#ccc", marginVertical: 20 },
+  cardRow: { 
+    flexDirection: "row", 
+    alignItems: "center" 
+  },
+  cardText: { 
+    fontSize: 14, 
+    fontWeight: "500", 
+    marginLeft: 10, 
+    color: "#333" 
+  },
+  divider: { 
+    height: 1, 
+    backgroundColor: "#ccc", 
+    marginVertical: 20 
+  },
 });
