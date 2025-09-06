@@ -11,9 +11,11 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-
-import { signInWithEmailAndPassword } from "firebase/auth";
+import * as Google from "expo-auth-session/providers/google";
+import { GoogleAuthProvider, signInWithCredential } from "firebase/auth";
 import { auth } from "../firebase/firebaseConfig";
+import { signInWithEmailAndPassword } from "firebase/auth";
+
 
 export default function App() {
   const [email, setEmail] = useState('');
@@ -22,6 +24,32 @@ export default function App() {
   const [errorModalVisible, setErrorModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const router = useRouter();
+  const [request, response, promptAsync] = Google.useAuthRequest({
+    webClientId: "369612365357-i7r7rei9jojjmst83ls5i4uvnule2619.apps.googleusercontent.com",
+    androidClientId: "369612365357-i7r7rei9jojjmst83ls5i4uvnule2619.apps.googleusercontent.com",
+  });
+
+
+  React.useEffect(() => {
+    if (response?.type === "success") {
+      const { authentication } = response;
+
+      if (authentication?.accessToken) {
+        const credential = GoogleAuthProvider.credential(
+          null,
+          authentication.accessToken
+        );
+        signInWithCredential(auth, credential)
+          .then((userCredential) => {
+            console.log("Google login success:", userCredential.user.uid);
+            router.replace("/(usertabs)/home" as Href);
+          })
+          .catch((err) => {
+            console.error("Google sign-in error:", err);
+          });
+      }
+    }
+  }, [response]);
 
   const handleSignIn = async () => {
     try {
@@ -103,7 +131,7 @@ export default function App() {
             <View style={styles.divider} />
           </View>
 
-          <TouchableOpacity style={styles.googleButton}>
+          <TouchableOpacity style={styles.googleButton} onPress={() => promptAsync()}>
             <Image
               source={require('@/assets/images/Google.png')}
               style={styles.googleIcon}
