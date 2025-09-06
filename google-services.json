@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "369612365357",
+    "firebase_url": "https://adv-project-finals-default-rtdb.firebaseio.com",
+    "project_id": "adv-project-finals",
+    "storage_bucket": "adv-project-finals.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:369612365357:android:951e9e81943325b090e2a4",
+        "android_client_info": {
+          "package_name": "com.myapp.bayadbox"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "369612365357-i7r7rei9jojjmst83ls5i4uvnule2619.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDzHNyNTuAjfPGN7cmck7Jk_0DFWaGHYug"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "369612365357-i7r7rei9jojjmst83ls5i4uvnule2619.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
