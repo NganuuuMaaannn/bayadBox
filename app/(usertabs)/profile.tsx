@@ -41,7 +41,7 @@ export default function TripHistoryScreen() {
   const handleLogout = async () => {
     try {
       await signOut(auth);
-      router.replace("/login"); // adjust this path to your actual login route
+      router.replace("/SplashScreen");
     } catch (err) {
       console.error("Logout error:", err);
     }
