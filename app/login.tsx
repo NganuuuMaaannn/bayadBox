@@ -2,20 +2,18 @@ import { useRouter, type Href } from "expo-router";
 import React, { useState } from 'react';
 import {
   Image,
+  Modal,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
-  Modal,
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import * as Google from "expo-auth-session/providers/google";
-import { GoogleAuthProvider, signInWithCredential } from "firebase/auth";
-import { auth } from "../firebase/firebaseConfig";
-import { signInWithEmailAndPassword } from "firebase/auth";
 
+import { signInWithEmailAndPassword } from "firebase/auth";
+import { auth } from "../firebase/firebaseConfig";
 
 export default function App() {
   const [email, setEmail] = useState('');
@@ -24,32 +22,6 @@ export default function App() {
   const [errorModalVisible, setErrorModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const router = useRouter();
-  const [request, response, promptAsync] = Google.useAuthRequest({
-    webClientId: "369612365357-i7r7rei9jojjmst83ls5i4uvnule2619.apps.googleusercontent.com",
-    androidClientId: "369612365357-i7r7rei9jojjmst83ls5i4uvnule2619.apps.googleusercontent.com",
-  });
-
-
-  React.useEffect(() => {
-    if (response?.type === "success") {
-      const { authentication } = response;
-
-      if (authentication?.accessToken) {
-        const credential = GoogleAuthProvider.credential(
-          null,
-          authentication.accessToken
-        );
-        signInWithCredential(auth, credential)
-          .then((userCredential) => {
-            console.log("Google login success:", userCredential.user.uid);
-            router.replace("/(usertabs)/home" as Href);
-          })
-          .catch((err) => {
-            console.error("Google sign-in error:", err);
-          });
-      }
-    }
-  }, [response]);
 
   const handleSignIn = async () => {
     try {
@@ -57,7 +29,7 @@ export default function App() {
       console.log("Logged in:", userCredential.user.uid);
       router.replace("/(usertabs)/home" as Href);
     } catch (err: any) {
-      console.error("Login error:", err.message);
+      // console.error("Login error:", err.message);
 
       // Show modal with friendly error message
       if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
@@ -125,20 +97,6 @@ export default function App() {
             <Text style={styles.signInText}>Sign In</Text>
           </TouchableOpacity>
 
-          <View style={styles.dividerContainer}>
-            <View style={styles.divider} />
-            <Text style={styles.orText}>Or</Text>
-            <View style={styles.divider} />
-          </View>
-
-          <TouchableOpacity style={styles.googleButton} onPress={() => promptAsync()}>
-            <Image
-              source={require('@/assets/images/Google.png')}
-              style={styles.googleIcon}
-            />
-            <Text style={styles.googleText}>Sign In with Google</Text>
-          </TouchableOpacity>
-
           <View style={styles.signupContainer}>
             <Text style={styles.signupText}>Don’t have account? </Text>
             <TouchableOpacity onPress={() => router.push("/signup")}>
@@ -177,18 +135,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#F2F4F8',
   },
   container: {
+    flex: 1,
+    justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   logo: {
     width: 200,
     height: 200,
-    marginTop: 30,
   },
   title: {
     fontSize: 26,
     fontWeight: 'bold',
-    marginTop: 20,
+    marginTop: 30,
     alignSelf: 'flex-start',
   },
   subtitle: {

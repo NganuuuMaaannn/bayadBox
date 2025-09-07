@@ -23,7 +23,7 @@ export default function App() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
-  const [idType, setIdType] = useState("None");
+  const [idType, setIdType] = useState("Regular");
   const [idImage, setIdImage] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -60,10 +60,11 @@ export default function App() {
       Alert.alert("Error", "Passwords do not match.");
       return;
     }
-    if (!idImage) {
+    if (idType !== "Regular" && !idImage) {
       Alert.alert("Error", "Please upload an image of your ID.");
       return;
     }
+
 
     // console.log("First:", firstName);
     // console.log("Last:", lastName);
@@ -75,23 +76,28 @@ export default function App() {
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const uid = userCredential.user.uid;
-  
-      const response = await fetch(idImage);
-      const blob = await response.blob();
-      const fileRef = storageRef(getStorage(), `ids/${uid}_${idType}.jpg`);
-      await uploadBytes(fileRef, blob);
-      const downloadURL = await getDownloadURL(fileRef);
-  
+
+      let downloadURL = null;
+
+      // Only upload ID image if required
+      if (idType !== "Regular" && idImage) {
+        const response = await fetch(idImage);
+        const blob = await response.blob();
+        const fileRef = storageRef(getStorage(), `ids/${uid}_${idType}.jpg`);
+        await uploadBytes(fileRef, blob);
+        downloadURL = await getDownloadURL(fileRef);
+      }
+
       await setDoc(doc(db, "users", uid), {
         firstName,
         lastName,
         email,
         idType,
-        idImageUrl: downloadURL,
+        idImageUrl: downloadURL, // will be null if Regular
         createdAt: new Date().toISOString(),
       });
-  
-      Alert.alert("Success", "Account created!");
+
+      Alert.alert("Success", "Account successfully created!");
       router.push("/login");
     } catch (error: any) {
       Alert.alert("Error", error.message);
@@ -204,14 +210,13 @@ export default function App() {
               selectedValue={idType}
               onValueChange={(itemValue) => setIdType(itemValue)}
             >
-              <Picker.Item label="None" value="None" />
+              <Picker.Item label="Regular" value="Regular" />
               <Picker.Item label="Student ID" value="Student ID" />
               <Picker.Item label="Senior/PWD ID" value="Senior/PWD ID" />
             </Picker>
           </View>
 
-          {/* Upload ID Image */}
-          { idType !== "None" && (
+          { (idType === "Student ID" || idType === "Senior/PWD ID") && (
             <>
               <TouchableOpacity style={styles.uploadButton} onPress={pickImage}>
                 <Text style={styles.uploadText}>
@@ -251,11 +256,15 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F4F8",
   },
   container: {
-    alignItems: "center",
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
     padding: 20,
   },
 
-
+  idType: {
+    textAlign: 'left'
+  },
 
   headerContainer: {
   flexDirection: "row",
