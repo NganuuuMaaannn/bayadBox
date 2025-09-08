@@ -4,7 +4,7 @@
     "slug": "bayadBox",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/adaptive-icon.png",
+    "icon": "./assets/images/splash-icon.png",
     "scheme": "bayadbox",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,

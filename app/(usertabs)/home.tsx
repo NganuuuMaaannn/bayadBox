@@ -44,7 +44,7 @@ export default function HomeScreen() {
           <Text style={styles.balanceAmount}>₱ 100.00</Text>
         </View>
         <TouchableOpacity style={styles.topUpButton} onPress={() => router.push("/topupscreen")}>
-          <Ionicons name="add" size={20} color="#5D0A0A" />
+          <Ionicons name="add" size={20} color="#5C2928" />
           <Text style={styles.topUpText}>Top Up</Text>
         </TouchableOpacity>
       </View>
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F4F8" 
   },
   balanceCard: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     padding: 20,
     borderRadius: 10,
     flexDirection: "row",
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   topUpText: { 
-    color: "#5D0A0A", 
+    color: "#5C2928", 
     fontWeight: "bold", 
     marginLeft: 5 
   },
@@ -162,12 +162,12 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   topUpSeeAll: {
-    color: "#5D0A0A",
+    color: "#5C2928",
     fontWeight: "bold",
     fontSize: 16,
   },
   tripSeeAll: {
-    color: "#5D0A0A",
+    color: "#5C2928",
     fontWeight: "bold",
     fontSize: 16,
     marginTop: 20,

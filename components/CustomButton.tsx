@@ -16,7 +16,7 @@ export default function CustomButton({ title, onPress }: CustomButtonProps) {
 
 const styles = StyleSheet.create({
   button: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     paddingVertical: 15,
     width: "100%",
     borderRadius: 8,
