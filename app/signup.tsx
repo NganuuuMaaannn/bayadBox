@@ -14,10 +14,13 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { doc, setDoc } from "firebase/firestore"; 
-import { db, auth } from "@/firebase/firebaseConfig";
-import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
+import { auth, db } from "@/firebase/firebaseConfig";
 import { createUserWithEmailAndPassword } from "firebase/auth";
+import { doc, setDoc } from "firebase/firestore";
+import { getDownloadURL, getStorage, ref as storageRef, uploadBytes } from "firebase/storage";
+
+
+type IdType = "Regular" | "Student ID" | "Senior/PWD ID";
 
 export default function App() {
   const [firstName, setFirstName] = useState("");
@@ -39,7 +42,7 @@ export default function App() {
     }
 
     let result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: "images",
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [4, 3],
       quality: 1,
@@ -77,7 +80,7 @@ export default function App() {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const uid = userCredential.user.uid;
 
-      let downloadURL = null;
+      let downloadURL: string | null = null;
 
       // Only upload ID image if required
       if (idType !== "Regular" && idImage) {
@@ -93,24 +96,27 @@ export default function App() {
         lastName,
         email,
         idType,
-        idImageUrl: downloadURL, // will be null if Regular
+        idImageUrl: downloadURL,
         createdAt: new Date().toISOString(),
       });
 
       Alert.alert("Success", "Account successfully created!");
       router.push("/login");
-    } catch (error: any) {
-      Alert.alert("Error", error.message);
+    } catch (error: unknown) {
+      if (error instanceof Error) {
+        Alert.alert("Error", error.message);
+      } else {
+        Alert.alert("Error", "Something went wrong.");
+      }
     }
-
   };
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAwareScrollView
-          contentContainerStyle={styles.container}
-          enableOnAndroid={true}
+          contentContainerStyle={[styles.container, { flexGrow: 1 }]}
+          enableOnAndroid
           extraScrollHeight={30}
           keyboardShouldPersistTaps="handled"
         >
@@ -256,23 +262,19 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F4F8",
   },
   container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
     padding: 20,
+    alignItems: "center",
   },
-
   idType: {
     textAlign: 'left'
   },
-
   headerContainer: {
-  flexDirection: "row",
-  alignItems: "flex-end",
-  justifyContent: "space-between",
-  width: "100%",
-  marginBottom: 20,
-  marginTop: 10,
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    width: "100%",
+    marginBottom: 20,
+    marginTop: 10,
   },
   textContainer: {
     flexShrink: 1,

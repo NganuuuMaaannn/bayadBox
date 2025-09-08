@@ -1,33 +1,31 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { StyleSheet, Text, View, TouchableOpacity } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
 
 export default function CameraScanner() {
   const [permission, requestPermission] = useCameraPermissions();
   const [scannedData, setScannedData] = useState<string | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
 
-  if (!permission) {
-    return <View />;
-  }
-
-  if (!permission.granted) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <Text style={styles.permissionText}>
-          We need your permission to use the camera
-        </Text>
-        <TouchableOpacity style={styles.rfidButton} onPress={requestPermission}>
-          <Text style={styles.buttonText}>Grant Permission</Text>
-        </TouchableOpacity>
-      </SafeAreaView>
-    );
-  }
+  // handle screen focus/unfocus
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
 
   const handleBarcodeScanned = ({ type, data }: { type: string; data: string }) => {
     console.log(`Scanned [${type}]: ${data}`);
     setScannedData(data);
   };
+
+  // Permission not loaded yet
+  if (!permission) {
+    return <View />;
+  }
 
   return (
     <SafeAreaView style={styles.container}>
@@ -36,33 +34,49 @@ export default function CameraScanner() {
         <Text style={styles.headerText}>QR Scan</Text>
       </View>
 
-      {/* Instruction */}
-      <Text style={styles.instruction}>
-        Scan the Jeepney’s QR code{"\n"}to Tap-In / Tap-Out
-      </Text>
+      {/* If no permission */}
+      {!permission.granted ? (
+        <>
+          <Text style={styles.permissionText}>
+            We need your permission to use the camera
+          </Text>
+          <TouchableOpacity style={styles.rfidButton} onPress={requestPermission}>
+            <Text style={styles.buttonText}>Grant Permission</Text>
+          </TouchableOpacity>
+        </>
+      ) : (
+        <>
+          {/* Instruction */}
+          <Text style={styles.instruction}>
+            Scan the Jeepney’s QR code{"\n"}to Tap-In / Tap-Out
+          </Text>
 
-      {/* Scanner box */}
-      <View style={styles.scannerBox}>
-        <CameraView
-          style={StyleSheet.absoluteFillObject}
-          onBarcodeScanned={handleBarcodeScanned}
-          barcodeScannerSettings={{
-            barcodeTypes: ["qr"],
-          }}
-        />
-      </View>
+          {/* Scanner box */}
+          <View style={styles.scannerBox}>
+            {isFocused && (
+              <CameraView
+                style={StyleSheet.absoluteFillObject}
+                onBarcodeScanned={handleBarcodeScanned}
+                barcodeScannerSettings={{
+                  barcodeTypes: ["qr"],
+                }}
+              />
+            )}
+          </View>
 
-      {/* QR Trips Info */}
-      <Text style={styles.qrTrips}>QR Trips Days Left: 3 of 3</Text>
+          {/* QR Trips Info */}
+          <Text style={styles.qrTrips}>QR Trips Days Left: 3 of 3</Text>
 
-      {/* RFID Button */}
-      <TouchableOpacity style={styles.rfidButton}>
-        <Text style={styles.buttonText}>Request New RFID Card</Text>
-      </TouchableOpacity>
+          {/* RFID Button */}
+          <TouchableOpacity style={styles.rfidButton}>
+            <Text style={styles.buttonText}>Request New RFID Card</Text>
+          </TouchableOpacity>
 
-      {/* Show scanned data */}
-      {scannedData && (
-        <Text style={styles.resultText}>Last Scanned: {scannedData}</Text>
+          {/* Show scanned data */}
+          {scannedData && (
+            <Text style={styles.resultText}>Last Scanned: {scannedData}</Text>
+          )}
+        </>
       )}
     </SafeAreaView>
   );
