@@ -28,68 +28,77 @@ export default function CameraScanner() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.safeArea}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerText}>QR Scan</Text>
       </View>
 
-      {/* If no permission */}
-      {!permission.granted ? (
-        <>
-          <Text style={styles.permissionText}>
-            We need your permission to use the camera
-          </Text>
-          <TouchableOpacity style={styles.rfidButton} onPress={requestPermission}>
-            <Text style={styles.buttonText}>Grant Permission</Text>
-          </TouchableOpacity>
-        </>
-      ) : (
-        <>
-          {/* Instruction */}
-          <Text style={styles.instruction}>
-            Scan the Jeepney’s QR code{"\n"}to Tap-In / Tap-Out
-          </Text>
+      <View style={styles.container}>
+        {/* If no permission */}
+        {!permission.granted ? (
+          <>
+            <Text style={styles.permissionText}>
+              We need your permission to use the camera
+            </Text>
+            <TouchableOpacity style={styles.rfidButton} onPress={requestPermission}>
+              <Text style={styles.buttonText}>Grant Permission</Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <>
+            {/* Instruction */}
+            <Text style={styles.instruction}>
+              Scan the Jeepney’s QR code{"\n"}to Tap-In / Tap-Out
+            </Text>
 
-          {/* Scanner box */}
-          <View style={styles.scannerBox}>
-            {isFocused && (
-              <CameraView
-                style={StyleSheet.absoluteFillObject}
-                onBarcodeScanned={handleBarcodeScanned}
-                barcodeScannerSettings={{
-                  barcodeTypes: ["qr"],
-                }}
-              />
+            {/* Scanner box */}
+            <View style={styles.scannerBox}>
+              {isFocused && (
+                <CameraView
+                  style={StyleSheet.absoluteFillObject}
+                  onBarcodeScanned={handleBarcodeScanned}
+                  barcodeScannerSettings={{
+                    barcodeTypes: ["qr"],
+                  }}
+                />
+              )}
+            </View>
+
+            {/* QR Trips Info */}
+            <Text style={styles.qrTrips}>QR Trips Days Left: 3 of 3</Text>
+
+            {/* RFID Button */}
+            <TouchableOpacity style={styles.rfidButton}>
+              <Text style={styles.buttonText}>Request New RFID Card</Text>
+            </TouchableOpacity>
+
+            {/* Show scanned data */}
+            {scannedData && (
+              <Text style={styles.resultText}>Last Scanned: {scannedData}</Text>
             )}
-          </View>
-
-          {/* QR Trips Info */}
-          <Text style={styles.qrTrips}>QR Trips Days Left: 3 of 3</Text>
-
-          {/* RFID Button */}
-          <TouchableOpacity style={styles.rfidButton}>
-            <Text style={styles.buttonText}>Request New RFID Card</Text>
-          </TouchableOpacity>
-
-          {/* Show scanned data */}
-          {scannedData && (
-            <Text style={styles.resultText}>Last Scanned: {scannedData}</Text>
-          )}
-        </>
-      )}
+          </>
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeArea: {
     flex: 1,
     backgroundColor: "#F2F4F8",
   },
+  container: {
+    flex: 1,
+    padding: 20,
+  },
   header: {
-    backgroundColor: "#6E1E1E",
-    padding: 12,
+    backgroundColor: "#5C2928",
+    padding: 20,
+    borderRadius: 10,
+    margin: 16,
+    justifyContent: "space-between",
     alignItems: "center",
   },
   headerText: {
@@ -105,12 +114,12 @@ const styles = StyleSheet.create({
     color: "#000",
   },
   scannerBox: {
-    width: 250,   // 👈 change size
-    height: 250,  // 👈 change size
+    width: 250,
+    height: 250,
     alignSelf: "center",
     marginVertical: 20,
     borderWidth: 2,
-    borderColor: "#0066FF", // blue like your screenshot
+    borderColor: "#0066FF",
     borderRadius: 8,
     overflow: "hidden",
     backgroundColor: "#fff",
@@ -123,18 +132,22 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   rfidButton: {
-    backgroundColor: "#6E1E1E",
-    paddingVertical: 14,
-    borderRadius: 6,
+    backgroundColor: "#5C2928",
+    paddingVertical: 16,
+    borderRadius: 8,
     alignItems: "center",
-    marginHorizontal: 40,
+    width: "100%",
     marginTop: 10,
-    marginBottom: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
   },
   buttonText: {
-    color: "white",
-    fontWeight: "bold",
-    fontSize: 14,
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
   },
   permissionText: {
     textAlign: "center",

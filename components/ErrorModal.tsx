@@ -41,7 +41,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: "bold", marginBottom: 10 },
   message: { fontSize: 16, color: "#333", marginBottom: 20, textAlign: "center" },
   button: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     paddingVertical: 10,
     paddingHorizontal: 30,
     borderRadius: 8,

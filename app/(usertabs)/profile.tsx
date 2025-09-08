@@ -90,19 +90,19 @@ export default function TripHistoryScreen() {
         {/* Settings */}
         <TouchableOpacity style={styles.card}>
           <View style={styles.cardRow}>
-            <Ionicons name="settings-outline" size={20} color="#6E1E1E" />
+            <Ionicons name="settings-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Settings</Text>
           </View>
-          <Ionicons name="chevron-down" size={18} color="#6E1E1E" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Terms */}
         <TouchableOpacity style={styles.card}>
           <View style={styles.cardRow}>
-            <Ionicons name="document-text-outline" size={20} color="#6E1E1E" />
+            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Terms and Conditions</Text>
           </View>
-          <Ionicons name="chevron-down" size={18} color="#6E1E1E" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Divider */}
@@ -111,7 +111,7 @@ export default function TripHistoryScreen() {
         {/* Logout */}
         <TouchableOpacity style={styles.card} onPress={handleLogout}>
           <View style={styles.cardRow}>
-            <Ionicons name="log-out-outline" size={20} color="#6E1E1E" />
+            <Ionicons name="log-out-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Log Out</Text>
           </View>
         </TouchableOpacity>
@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F4F8" 
   },
   headerCard: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     padding: 16,
     borderRadius: 10,
     flexDirection: "row",

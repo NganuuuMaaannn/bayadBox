@@ -8,6 +8,7 @@ import {
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(100.0);
@@ -38,12 +39,14 @@ export default function TopUpScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerText}>Load RFID Balance</Text>
+        <Ionicons style={styles.titleIcon} name="card" />
       </View>
 
       <View style={styles.container}>
         {/* Current Balance */}
         <Text style={styles.label}>Current RFID Balance</Text>
         <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
+        
 
         {/* Enter Top-Up Amount */}
         <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
@@ -105,8 +108,13 @@ const styles = StyleSheet.create({
         backgroundColor: "#F2F4F8",
     },
     header: {
-        backgroundColor: "#6E1E1E",
-        padding: 15,
+      backgroundColor: "#5C2928",
+      padding: 20,
+      borderRadius: 10,
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      margin: 16,
     },
     headerText: {
         color: "#fff",
@@ -122,6 +130,11 @@ const styles = StyleSheet.create({
         fontWeight: "bold",
         marginBottom: 5,
         color: "#333",
+    },
+    titleIcon: { 
+      color: "white", 
+      fontSize: 28,
+      flexDirection: "row",
     },
     balance: {
         fontSize: 34,
@@ -168,7 +181,7 @@ const styles = StyleSheet.create({
         borderColor: "#ccc",
     },
     paymentMethodSelected: {
-      borderColor: "#0d6efd", // highlight when selected
+      borderColor: "#0d6efd",
     },
 
     gcashLogo: {
@@ -204,8 +217,8 @@ const styles = StyleSheet.create({
         marginVertical: 20,
     },
     payButton: {
-        backgroundColor: "#6E1E1E",
-        paddingVertical: 15,
+        backgroundColor: "#5C2928",
+        paddingVertical: 16,
         borderRadius: 8,
         alignItems: "center",
         width: "100%",

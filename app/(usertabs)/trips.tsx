@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#F2F4F8" 
   },
   headerCard: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     padding: 20,
     borderRadius: 10,
     flexDirection: "row",
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   locationIcon:{
-    color: "#6E1E1E",
+    color: "#5C2928",
     fontSize: 20,
   },
   historyDesc: {

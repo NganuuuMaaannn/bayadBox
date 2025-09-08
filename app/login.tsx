@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     color: "#666",
   },
   signupLink: {
-    color: "#6E1E1E",
+    color: "#5C2928",
     fontWeight: "bold",
   },
 });

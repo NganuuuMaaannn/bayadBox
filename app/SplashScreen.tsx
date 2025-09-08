@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   retryButton: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     paddingVertical: 10,
     paddingHorizontal: 30,
     borderRadius: 8,

@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
 
 
   signInButton: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     paddingVertical: 15,
     width: "100%",
     borderRadius: 8,
@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
     color: "#666",
   },
   signupLink: {
-    color: "#6E1E1E",
+    color: "#5C2928",
     fontWeight: "bold",
   },
 
