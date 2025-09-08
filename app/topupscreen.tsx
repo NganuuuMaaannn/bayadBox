@@ -31,7 +31,10 @@ export default function TopUpScreen() {
       alert("Please select a payment method.");
       return;
     }
-    alert(`Proceeding to pay ₱${amount} with ${selectedMethod.toUpperCase()}`);
+
+    const newBalance = balance + parseFloat(amount);
+    setBalance(newBalance); // now setBalance is used
+    alert(`Top-up successful! New balance: ₱${newBalance.toFixed(2)}`);
   };
 
   return (

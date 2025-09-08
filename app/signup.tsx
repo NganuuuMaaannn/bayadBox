@@ -26,7 +26,7 @@ export default function App() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
-  const [idType, setIdType] = useState("Regular");
+  const [idType, setIdType] = useState<IdType>("Regular");
   const [idImage, setIdImage] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");

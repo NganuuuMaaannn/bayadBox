@@ -46,7 +46,7 @@ export default function SplashScreen() {
       player.removeListener("playToEnd", callback);
       subscription.remove?.();
     };
-  }, [hasConnection, rootNavigation?.key]);
+  }, [hasConnection, rootNavigation?.key, player, router]);
 
   const handleRetry = async () => {
     const state = await NetInfo.fetch();
