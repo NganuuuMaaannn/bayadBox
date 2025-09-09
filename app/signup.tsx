@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
 
 
   uploadButton: {
-    backgroundColor: "#6E1E1E",
+    backgroundColor: "#5C2928",
     paddingVertical: 15,
     borderRadius: 8,
     width: "100%",

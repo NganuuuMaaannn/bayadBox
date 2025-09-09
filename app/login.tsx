@@ -73,7 +73,7 @@ export default function LoginScreen() {
           />
 
           {/* 🔹 Sign In Button */}
-          <CustomButton title="Sign In" onPress={handleSignIn} />
+          <CustomButton title="Login" onPress={handleSignIn} />
 
           {/* 🔹 Sign Up Link */}
           <View style={styles.signupContainer}>
