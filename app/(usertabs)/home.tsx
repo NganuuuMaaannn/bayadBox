@@ -43,7 +43,7 @@ export default function HomeScreen() {
           <Text style={styles.balanceLabel}>RFID BALANCE</Text>
           <Text style={styles.balanceAmount}>₱ 100.00</Text>
         </View>
-        <TouchableOpacity style={styles.topUpButton} onPress={() => router.push("/topupscreen")}>
+        <TouchableOpacity style={styles.topUpButton} onPress={() => router.push("/users/topupscreen")}>
           <Ionicons name="add" size={20} color="#5C2928" />
           <Text style={styles.topUpText}>Top Up</Text>
         </TouchableOpacity>

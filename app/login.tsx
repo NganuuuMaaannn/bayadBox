@@ -80,7 +80,7 @@ export default function LoginScreen() {
             <Text style={styles.signupText}>Don’t have an account? </Text>
             <Text
               style={styles.signupLink}
-              onPress={() => router.push("/signup")}
+              onPress={() => router.push("/signupoption")}
             >
               Sign Up
             </Text>
