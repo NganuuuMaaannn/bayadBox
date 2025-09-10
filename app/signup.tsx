@@ -122,7 +122,7 @@ export default function App() {
         >
           <View style={styles.headerContainer}>
             <View style={styles.textContainer}>
-              <Text style={styles.title}>Sign Up</Text>
+              <Text style={styles.title}>Commuter</Text>
               <Text style={styles.subtitle}>Please Sign up to continue.</Text>
             </View>
 
