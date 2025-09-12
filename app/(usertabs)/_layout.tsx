@@ -34,7 +34,7 @@ export default function TabsLayout() {
           headerShown: false,
           tabBarShowLabel: true,
           tabBarStyle: {
-            height: 60,
+            height: 75,
             borderTopLeftRadius: 20,
             borderTopRightRadius: 20,
             backgroundColor: "#fff",

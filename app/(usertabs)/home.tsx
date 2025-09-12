@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React from "react";
 import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 type HistoryItem = {
   id: string;
@@ -27,6 +27,7 @@ const topUpHistory: HistoryItem[] = [
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const handleTopup = async () => {
     router.replace("/(usertabs)/topup");
@@ -51,7 +52,10 @@ export default function HomeScreen() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContainer}
+        contentContainerStyle={[
+          styles.scrollContainer,
+          { paddingBottom: insets.bottom + 70 }, 
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* Top-Up History */}
