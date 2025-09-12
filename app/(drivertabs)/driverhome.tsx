@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { useRouter } from "expo-router";
+// import { useRouter } from "expo-router";
 import {
   ScrollView,
   StyleSheet,
@@ -11,7 +11,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function DrivePanel() {
-  const router = useRouter();
+  // const router = useRouter();
   const insets = useSafeAreaInsets();
 
   const logs = [
