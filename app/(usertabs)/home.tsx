@@ -38,7 +38,7 @@ export default function HomeScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
       <View style={styles.balanceCard}>
         <View>
           <Text style={styles.balanceLabel}>RFID BALANCE</Text>
