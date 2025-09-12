@@ -40,7 +40,7 @@ export default function TopupScreen() {
         style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContainer,
-          { paddingBottom: insets.bottom + 50 }, 
+          { paddingBottom: insets.bottom + 70 }, 
         ]}
         showsVerticalScrollIndicator={false}
       >
