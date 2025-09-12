@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-// import { useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import {
   ScrollView,
   StyleSheet,
@@ -10,9 +10,17 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-export default function DrivePanel() {
-  // const router = useRouter();
+export default function DriverHome() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
+
+  const handleTapInTapOut = async () => {
+    router.replace("/(drivertabs)/drivertapintapout");
+  }
+
+  const handleSummary = async () => {
+    router.replace("/(drivertabs)/driversummary");
+  }
 
   const logs = [
     {
@@ -48,7 +56,7 @@ export default function DrivePanel() {
   ];
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>BayadBox Driver</Text>
@@ -67,7 +75,7 @@ export default function DrivePanel() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Tap-In / Tap-Out Log</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={handleTapInTapOut}>
               <Text style={styles.seeAll}>SEE ALL</Text>
             </TouchableOpacity>
           </View>
@@ -85,14 +93,21 @@ export default function DrivePanel() {
                     style={styles.avatar}
                   />
                   <View>
-                    <Text style={styles.rfid}>RFID: 10382920</Text>
-                    <Text style={styles.fare}>PHP N/A</Text>
+                    <Text style={styles.rfid}>RFID: {log.rfid}</Text>
+                    <Text style={styles.fare}>{log.fare}</Text>
                   </View>
                 </View>
 
                 {/* Status Box full width under */}
-                <View style={[styles.statusBox, styles.pending]}>
-                  <Text style={styles.statusText}>Pending Tap-Out</Text>
+                <View
+                  style={[
+                    styles.statusBox,
+                    log.status === "pending" ? styles.pending : styles.completed,
+                  ]}
+                >
+                  <Text style={styles.statusText}>
+                    {log.status === "pending" ? "Pending Tap-Out" : "Completed"}
+                  </Text>
                 </View>
               </View>
 
@@ -102,11 +117,13 @@ export default function DrivePanel() {
                 <View style={styles.block}>
                   <View style={styles.rowBetween}>
                     <Text style={styles.label}>Tap-In</Text>
-                    <Text style={styles.terminal}>Indangan</Text>
+                    <Text style={styles.terminal}>{log.from.split(" ")[0]}</Text>
                   </View>
                   <View style={styles.rowBetween}>
-                    <Text style={styles.time}>06:00 AM</Text>
-                    <Text style={styles.terminal}>Terminal</Text>
+                    <Text style={styles.time}>{log.tapIn}</Text>
+                    <Text style={styles.terminal}>
+                      {log.from.includes("Terminal") ? "Terminal" : ""}
+                    </Text>
                   </View>
                 </View>
 
@@ -117,8 +134,15 @@ export default function DrivePanel() {
                 <View style={styles.block}>
                   <Text style={styles.label}>Tap-Out</Text>
                   <View style={styles.rowBetween}>
-                    <Text style={[styles.time, { color: "red" }]}>Pending</Text>
-                    <Text style={styles.terminal}>N/A</Text>
+                    <Text
+                      style={[
+                        styles.time,
+                        log.status === "pending" ? { color: "red" } : { color: "black" },
+                      ]}
+                    >
+                      {log.tapOut}
+                    </Text>
+                    <Text style={styles.terminal}>{log.to}</Text>
                   </View>
                 </View>
               </View>
@@ -130,7 +154,7 @@ export default function DrivePanel() {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Summary</Text>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={handleSummary}>
               <Text style={styles.seeAll}>SEE ALL</Text>
             </TouchableOpacity>
           </View>
@@ -215,6 +239,8 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 12,
     elevation: 3,
+    shadowOpacity: 0.2,
+    shadowRadius: 0.3,
   },
   leftSection: {
     flex: 1,
@@ -245,7 +271,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
-    width: "100%", // spans full width
+    width: "100%",
   },
   pending: {
     backgroundColor: "red",
@@ -302,6 +328,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 12,
     elevation: 3,
+    shadowOpacity: 0.2,
+    shadowRadius: 0.3,
   },
   summaryLabel: { 
     fontSize: 12, 

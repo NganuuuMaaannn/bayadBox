@@ -7,14 +7,14 @@ import {
   StyleSheet,
   Image,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(100.0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
-
+  const insets = useSafeAreaInsets();
 
   const quickAmounts = [50, 100, 200, 500];
 
@@ -38,7 +38,7 @@ export default function TopUpScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerText}>Load RFID Balance</Text>

@@ -1,13 +1,14 @@
 import { useState, useCallback } from "react";
 import { StyleSheet, Text, View, TouchableOpacity } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 
 export default function CameraScanner() {
   const [permission, requestPermission] = useCameraPermissions();
   const [scannedData, setScannedData] = useState<string | null>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const insets = useSafeAreaInsets();
 
   // handle screen focus/unfocus
   useFocusEffect(
@@ -28,7 +29,7 @@ export default function CameraScanner() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, {paddingTop: insets.top} ]}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.headerText}>QR Scan</Text>

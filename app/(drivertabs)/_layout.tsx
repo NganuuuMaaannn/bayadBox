@@ -1,14 +1,14 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Feather, Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
+import React from "react";
 import {
+  Pressable,
+  PressableProps,
   StyleSheet,
   Text,
   View,
-  Pressable,
-  PressableProps,
 } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import React from "react";
 
 // Custom tab bar button that disables ripple + opacity
 const NoEffectTabBarButton = React.forwardRef<any, PressableProps>(
@@ -42,8 +42,7 @@ export default function TabsLayout() {
           },
           tabBarActiveTintColor: "#5C2018",
           tabBarInactiveTintColor: "gray",
-
-          // 👇 plug in our custom button
+          
           tabBarButton: (props) => <NoEffectTabBarButton {...props} />,
         }}
       >
@@ -60,7 +59,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="drivertapintapout"
           options={{
-            title: "Tap-In/Tap-Out Logs",
+            title: "Tap-In/Out",
             tabBarIcon: ({ color, size }) => (
               <Ionicons name="card" size={size} color={color} />
             ),
@@ -78,8 +77,8 @@ export default function TabsLayout() {
                   { borderColor: focused ? "#5C2018" : "#999" },
                 ]}
               >
-                <Ionicons
-                  name="qr-code"
+                <Feather
+                  name="airplay"
                   size={28}
                   color={focused ? "#5C2018" : "#999"}
                 />
@@ -87,7 +86,7 @@ export default function TabsLayout() {
             ),
             tabBarLabel: ({ focused }) => (
               <Text style={{ color: focused ? "#5C2018" : "gray", fontSize: 12 }}>
-                QR
+                Live
               </Text>
             ),
           }}
@@ -98,7 +97,7 @@ export default function TabsLayout() {
           options={{
             title: "Summary",
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="map" size={size} color={color} />
+              <MaterialIcons name="summarize" size={size} color={color} />
             ),
           }}
         />

@@ -4,14 +4,15 @@ import { signOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { auth, db } from "@/firebase/firebaseConfig"; // ✅ use your config exports
 
 export default function TripHistoryScreen() {
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter(); // ✅ hook inside component
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -48,7 +49,7 @@ export default function TripHistoryScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
       {/* HEADER CARD */}
       <View style={styles.headerCard}>
         <Image
@@ -84,7 +85,10 @@ export default function TripHistoryScreen() {
       {/* CONTENT CARDS */}
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={styles.scrollContainer}
+        contentContainerStyle={[
+          styles.scrollContainer,
+          { paddingBottom: insets.bottom + 70 }, 
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* Settings */}
