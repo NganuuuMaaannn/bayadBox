@@ -51,7 +51,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <Image
-            source={require("@/assets/images/BayadBoxLogo.png")}
+            source={require("@/assets/images/BayadBoxLogo2.png")}
             style={styles.logo}
             resizeMode="contain"
           />
