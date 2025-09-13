@@ -27,7 +27,7 @@ export default function TopupScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.container}>
       <View style={styles.headerCard}>
           <View>
             <Text style={styles.titleText}>Top-Up History</Text>
