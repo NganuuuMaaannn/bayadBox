@@ -34,6 +34,7 @@ export default function SplashScreen() {
       if (rootNavigation?.key) {
         if (hasConnection) {
           router.replace("/login");
+          // router.replace("/(drivertabs)/driverhome");
         } else {
           setShowModal(true);
         }

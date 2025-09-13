@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, Entypo } from "@expo/vector-icons";
 import React from "react";
 import { useRouter } from "expo-router";
 import {
@@ -56,11 +56,19 @@ export default function DriverHome() {
   ];
 
   return (
-    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>BayadBox Driver</Text>
-        <Text style={styles.subHeader}>Unit Plate#: ABC - 1234</Text>
+        <View>
+          <Text style={styles.headerTitle}>BayadBox Driver</Text>
+          <Text style={styles.subHeader}>Unit Plate#: ABC - 1234</Text>
+        </View>
+
+        {/* Right side: icon + text in row */}
+        <View style={styles.statusContainer}>
+          <Entypo style={styles.titleIcon} name="dot-single" />
+          <Text style={styles.onlineText}>Online</Text>
+        </View>
       </View>
 
       <ScrollView 
@@ -197,10 +205,12 @@ const styles = StyleSheet.create({
   // Header
   header: {
     backgroundColor: "#5C2928",
-    padding: 15,
+    padding: 20,
+    borderRadius: 10,
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
     margin: 16,
-    borderRadius: 10,
   },
   headerTitle: {
     fontSize: 20,
@@ -211,6 +221,19 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 10,
     marginTop: 2,
+  },
+  statusContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  titleIcon: {
+    color: "limegreen",
+    fontSize: 20,
+    marginRight: 1,
+  },
+  onlineText: {
+    color: "limegreen",
+    fontWeight: "bold",
   },
 
   // Section

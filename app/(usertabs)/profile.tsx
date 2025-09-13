@@ -49,7 +49,7 @@ export default function TripHistoryScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.container, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.container}>
       {/* HEADER CARD */}
       <View style={styles.headerCard}>
         <Image
