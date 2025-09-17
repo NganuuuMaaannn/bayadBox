@@ -13,15 +13,7 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
-import { auth, db } from "@/firebase/firebaseConfig";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
-import {
-  getDownloadURL,
-  getStorage,
-  ref as storageRef,
-  uploadBytes,
-} from "firebase/storage";
+import { supabase } from "../supabase/supabaseClient";
 
 export default function App() {
   const [firstName, setFirstName] = useState("");
@@ -81,43 +73,57 @@ export default function App() {
       Alert.alert("Error", "Please upload an image of your plate number.");
       return;
     }
-
+  
     try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
-        email,
-        password
-      );
-      const uid = userCredential.user.uid;
-
-      let downloadURL: string | null = null;
-
-      if (plateImage) {
-        const response = await fetch(plateImage);
-        const blob = await response.blob();
-        const fileRef = storageRef(getStorage(), `plates/${uid}_plate.jpg`);
-        await uploadBytes(fileRef, blob);
-        downloadURL = await getDownloadURL(fileRef);
-      }
-
-      await setDoc(doc(db, "users", uid), {
-        firstName,
-        lastName,
-        email,
-        plateNumber,
-        plateImageUrl: downloadURL,
-        createdAt: new Date().toISOString(),
-      });
-
+      const { data: signUpData, error: signUpError } =
+        await supabase.auth.signUp({
+          email,
+          password,
+        });
+  
+      if (signUpError) throw signUpError;
+      const user = signUpData.user;
+      if (!user) throw new Error("User signup failed");
+  
+      const fileName = `${user.id}_plate.jpg`;
+      const filePath = `plates/${fileName}`;
+  
+      const response = await fetch(plateImage);
+      const blob = await response.blob();
+  
+      const { error: uploadError } = await supabase.storage
+        .from("plates")
+        .upload(filePath, blob, { upsert: true });
+  
+      if (uploadError) throw uploadError;
+  
+      const {
+        data: { publicUrl },
+      } = supabase.storage.from("plates").getPublicUrl(filePath);
+  
+      const { error: insertError } = await supabase.from("drivers").insert([
+        {
+          auth_id: user.id,
+          first_name: firstName,
+          last_name: lastName,
+          email,
+          plate_no: plateNumber,
+          plate_image_url: publicUrl,
+        },
+      ]);
+  
+      if (insertError) throw insertError;
+  
       Alert.alert("Success", "Account successfully created!");
       router.push("/login");
-    } catch (error: unknown) {
+    } catch (error) {
       if (error instanceof Error) {
         Alert.alert("Error", error.message);
       } else {
-        Alert.alert("Error", "Something went wrong.");
+        Alert.alert("Error", String(error));
       }
     }
+    
   };
 
   return (

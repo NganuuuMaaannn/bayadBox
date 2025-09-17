@@ -1,12 +1,19 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  Alert,
+} from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { auth, db } from "@/firebase/firebaseConfig"; // ✅ use your config exports
+import { supabase } from "@/supabase/supabaseClient";
 
 export default function TripHistoryScreen() {
   const [userData, setUserData] = useState<any>(null);
@@ -16,21 +23,28 @@ export default function TripHistoryScreen() {
 
   useEffect(() => {
     const fetchUser = async () => {
-      const user = auth.currentUser;
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
       try {
-        const docRef = doc(db, "users", user.uid);
-        const snap = await getDoc(docRef);
-
-        if (snap.exists()) {
-          setUserData(snap.data());
+        const {
+          data: { user },
+          error: userError,
+        } = await supabase.auth.getUser();
+        if (userError) throw userError;
+        if (!user) {
+          setLoading(false);
+          return;
         }
+
+        // fetch commuter record linked to this user
+        const { data, error } = await supabase
+          .from("commuters")
+          .select("*")
+          .eq("commuter_id", user.id)
+          .maybeSingle();
+
+        if (error) throw error;
+        if (data) setUserData(data);
       } catch (err) {
-        console.error("Error fetching user:", err);
+        console.error("Error fetching user data:", err);
       } finally {
         setLoading(false);
       }
@@ -41,10 +55,12 @@ export default function TripHistoryScreen() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
       router.replace("/SplashScreen");
     } catch (err) {
       console.error("Logout error:", err);
+      Alert.alert("Error", "Could not log out. Please try again.");
     }
   };
 
@@ -54,8 +70,8 @@ export default function TripHistoryScreen() {
       <View style={styles.headerCard}>
         <Image
           source={
-            userData?.idImageUrl
-              ? { uri: userData.idImageUrl }
+            userData?.id_image_url
+              ? { uri: userData.id_image_url }
               : require("@/assets/images/profile.jpg")
           }
           style={styles.profileImage}
@@ -66,13 +82,17 @@ export default function TripHistoryScreen() {
           ) : userData ? (
             <>
               <Text style={styles.profileName}>
-                {userData.firstName} {userData.lastName}
+                {userData.first_name} {userData.last_name}
               </Text>
-              <Text style={styles.profileSub}>RFID: {userData.rfid}</Text>
+              <Text style={styles.profileSub}>RFID: {userData.rfid ?? "N/A"}</Text>
               <Text style={styles.profileSub}>{userData.email}</Text>
               <View style={styles.verifyRow}>
                 <Ionicons name="checkmark-circle" size={14} color="white" />
-                <Text style={styles.verifiedText}> Student Verified</Text>
+                <Text style={styles.verifiedText}>
+                  {userData.id_type !== "Regular"
+                    ? `${userData.id_type} Verified`
+                    : "Regular Commuter"}
+                </Text>
               </View>
             </>
           ) : (
@@ -87,7 +107,7 @@ export default function TripHistoryScreen() {
         style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContainer,
-          { paddingBottom: insets.bottom + 70 }, 
+          { paddingBottom: insets.bottom + 70 },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -125,10 +145,7 @@ export default function TripHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: "#F2F4F8" 
-  },
+  container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerCard: {
     backgroundColor: "#5C2928",
     padding: 16,
@@ -143,34 +160,13 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     marginRight: 12,
   },
-  profileDetails: { 
-    flex: 1 
-  },
-  profileName: { 
-    color: "white", 
-    fontSize: 16, 
-    fontWeight: "bold" 
-  },
-  profileSub: { 
-    color: "#ccc", 
-    fontSize: 12, 
-    marginTop: 2 },
-  verifyRow: { 
-    flexDirection: "row", 
-    alignItems: "center", 
-    marginTop: 4 
-  },
-  verifiedText: { 
-    color: "white", 
-    fontSize: 12 
-  },
-  scrollArea: { 
-    flex: 1 
-  },
-  scrollContainer: { 
-    paddingHorizontal: 16, 
-    paddingBottom: 20 
-  },
+  profileDetails: { flex: 1 },
+  profileName: { color: "white", fontSize: 16, fontWeight: "bold" },
+  profileSub: { color: "#ccc", fontSize: 12, marginTop: 2 },
+  verifyRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  verifiedText: { color: "white", fontSize: 12 },
+  scrollArea: { flex: 1 },
+  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
   card: {
     backgroundColor: "white",
     borderRadius: 10,
@@ -184,19 +180,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 3,
   },
-  cardRow: { 
-    flexDirection: "row", 
-    alignItems: "center" 
-  },
-  cardText: { 
-    fontSize: 14, 
-    fontWeight: "500", 
-    marginLeft: 10, 
-    color: "#333" 
-  },
-  divider: { 
-    height: 1, 
-    backgroundColor: "#ccc", 
-    marginVertical: 20 
-  },
+  cardRow: { flexDirection: "row", alignItems: "center" },
+  cardText: { fontSize: 14, fontWeight: "500", marginLeft: 10, color: "#333" },
+  divider: { height: 1, backgroundColor: "#ccc", marginVertical: 20 },
 });
