@@ -1,49 +1,57 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, Alert } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { auth, db } from "@/firebase/firebaseConfig"; // ✅ use your config exports
+import { supabase } from "@/supabase/supabaseClient";
 
 export default function DriverProfile() {
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const router = useRouter(); // ✅ hook inside component
+  const router = useRouter();
 
   useEffect(() => {
-    const fetchUser = async () => {
-      const user = auth.currentUser;
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
+    const fetchDriver = async () => {
       try {
-        const docRef = doc(db, "users", user.uid);
-        const snap = await getDoc(docRef);
+        const {
+          data: { user },
+          error: authError,
+        } = await supabase.auth.getUser();
 
-        if (snap.exists()) {
-          setUserData(snap.data());
+        if (authError) throw authError;
+        if (!user) {
+          setLoading(false);
+          return;
         }
+
+        const { data, error } = await supabase
+          .from("drivers")
+          .select("*")
+          .eq("driver_id", user.id)
+          .single();
+
+        if (error) throw error;
+        setUserData(data);
       } catch (err) {
-        console.error("Error fetching user:", err);
+        console.error("Error fetching driver:", err);
+        Alert.alert("Error", "Could not load driver profile.");
       } finally {
         setLoading(false);
       }
     };
 
-    fetchUser();
+    fetchDriver();
   }, []);
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
       router.replace("/SplashScreen");
     } catch (err) {
       console.error("Logout error:", err);
+      Alert.alert("Logout failed", "Something went wrong during logout.");
     }
   };
 
@@ -53,8 +61,8 @@ export default function DriverProfile() {
       <View style={styles.headerCard}>
         <Image
           source={
-            userData?.idImageUrl
-              ? { uri: userData.idImageUrl }
+            userData?.plate_image_url
+              ? { uri: userData.plate_image_url }
               : require("@/assets/images/profile.jpg")
           }
           style={styles.profileImage}
@@ -65,17 +73,17 @@ export default function DriverProfile() {
           ) : userData ? (
             <>
               <Text style={styles.profileName}>
-                {userData.firstName} {userData.lastName}
+                {userData.first_name} {userData.last_name}
               </Text>
-              <Text style={styles.profileSub}>RFID: {userData.rfid}</Text>
+              <Text style={styles.profileSub}>Plate No: {userData.plate_no}</Text>
               <Text style={styles.profileSub}>{userData.email}</Text>
               <View style={styles.verifyRow}>
                 <Ionicons name="checkmark-circle" size={14} color="white" />
-                <Text style={styles.verifiedText}> Student Verified</Text>
+                <Text style={styles.verifiedText}> Driver Verified</Text>
               </View>
             </>
           ) : (
-            <Text style={styles.profileName}>No user data</Text>
+            <Text style={styles.profileName}>No driver data</Text>
           )}
         </View>
         <Ionicons name="chevron-forward" size={20} color="white" />
@@ -121,10 +129,7 @@ export default function DriverProfile() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: "#F2F4F8" 
-  },
+  container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerCard: {
     backgroundColor: "#5C2928",
     padding: 16,
@@ -133,40 +138,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     margin: 16,
   },
-  profileImage: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    marginRight: 12,
-  },
-  profileDetails: { 
-    flex: 1 
-  },
-  profileName: { 
-    color: "white", 
-    fontSize: 16, 
-    fontWeight: "bold" 
-  },
-  profileSub: { 
-    color: "#ccc", 
-    fontSize: 12, 
-    marginTop: 2 },
-  verifyRow: { 
-    flexDirection: "row", 
-    alignItems: "center", 
-    marginTop: 4 
-  },
-  verifiedText: { 
-    color: "white", 
-    fontSize: 12 
-  },
-  scrollArea: { 
-    flex: 1 
-  },
-  scrollContainer: { 
-    paddingHorizontal: 16, 
-    paddingBottom: 20 
-  },
+  profileImage: { width: 60, height: 60, borderRadius: 30, marginRight: 12 },
+  profileDetails: { flex: 1 },
+  profileName: { color: "white", fontSize: 16, fontWeight: "bold" },
+  profileSub: { color: "#ccc", fontSize: 12, marginTop: 2 },
+  verifyRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
+  verifiedText: { color: "white", fontSize: 12 },
+  scrollArea: { flex: 1 },
+  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
   card: {
     backgroundColor: "white",
     borderRadius: 10,
@@ -180,19 +159,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 3,
   },
-  cardRow: { 
-    flexDirection: "row", 
-    alignItems: "center" 
-  },
-  cardText: { 
-    fontSize: 14, 
-    fontWeight: "500", 
-    marginLeft: 10, 
-    color: "#333" 
-  },
-  divider: { 
-    height: 1, 
-    backgroundColor: "#ccc", 
-    marginVertical: 20 
-  },
+  cardRow: { flexDirection: "row", alignItems: "center" },
+  cardText: { fontSize: 14, fontWeight: "500", marginLeft: 10, color: "#333" },
+  divider: { height: 1, backgroundColor: "#ccc", marginVertical: 20 },
 });

@@ -12,10 +12,11 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import { supabase } from "../supabase/supabaseClient";
 
-export default function App() {
+export default function DriverSignup() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -24,8 +25,8 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const router = useRouter();
 
+  const router = useRouter();
   const plateRegex = /^[A-Z]{3}\s\d{3,4}$/;
 
   const pickPlateImage = async () => {
@@ -73,48 +74,42 @@ export default function App() {
       Alert.alert("Error", "Please upload an image of your plate number.");
       return;
     }
-  
+
     try {
+      // 1. Create user in auth
       const { data: signUpData, error: signUpError } =
         await supabase.auth.signUp({
           email,
           password,
         });
-  
+
       if (signUpError) throw signUpError;
       const user = signUpData.user;
       if (!user) throw new Error("User signup failed");
-  
-      const fileName = `${user.id}_plate.jpg`;
-      const filePath = `plates/${fileName}`;
-  
-      const response = await fetch(plateImage);
-      const blob = await response.blob();
-  
-      const { error: uploadError } = await supabase.storage
-        .from("plates")
-        .upload(filePath, blob, { upsert: true });
-  
-      if (uploadError) throw uploadError;
-  
-      const {
-        data: { publicUrl },
-      } = supabase.storage.from("plates").getPublicUrl(filePath);
-  
-      const { error: insertError } = await supabase.from("drivers").insert([
-        {
-          auth_id: user.id,
-          first_name: firstName,
-          last_name: lastName,
-          email,
-          plate_no: plateNumber,
-          plate_image_url: publicUrl,
-        },
-      ]);
-  
-      if (insertError) throw insertError;
-  
-      Alert.alert("Success", "Account successfully created!");
+
+      // 2. Store pending profile in AsyncStorage
+      const pendingProfile = {
+        firstName,
+        lastName,
+        email,
+        plateNumber,
+        plateImage,
+      };
+
+      await AsyncStorage.setItem(
+        "pending_driver_profile",
+        JSON.stringify(pendingProfile)
+      );
+
+      if (!signUpData.user) {
+        // often means email confirmation required
+        Alert.alert(
+          "Account created",
+          "Please check your email and confirm your account. After confirmation, log in to complete profile setup."
+        );
+      } else {
+        Alert.alert("Account created", "You can now log in to complete profile setup.");
+      }
       router.push("/login");
     } catch (error) {
       if (error instanceof Error) {
@@ -123,7 +118,6 @@ export default function App() {
         Alert.alert("Error", String(error));
       }
     }
-    
   };
 
   return (
@@ -136,22 +130,12 @@ export default function App() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.headerContainer}>
-            <View style={styles.textContainer}>
-              <Text style={styles.title}>Jeepney Driver</Text>
-              <Text style={styles.subtitle}>Please Sign up to continue.</Text>
-            </View>
-
-            <Image
-              source={require("@/assets/images/BayadBoxLogo.png")}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+            <Text style={styles.title}>Driver Sign Up</Text>
           </View>
 
           <TextInput
             style={styles.input}
             placeholder="First name"
-            placeholderTextColor="#888"
             value={firstName}
             onChangeText={setFirstName}
           />
@@ -159,7 +143,6 @@ export default function App() {
           <TextInput
             style={styles.input}
             placeholder="Last name"
-            placeholderTextColor="#888"
             value={lastName}
             onChangeText={setLastName}
           />
@@ -167,7 +150,6 @@ export default function App() {
           <TextInput
             style={styles.input}
             placeholder="Email"
-            placeholderTextColor="#888"
             keyboardType="email-address"
             value={email}
             onChangeText={setEmail}
@@ -178,7 +160,6 @@ export default function App() {
             <TextInput
               style={styles.passwordInput}
               placeholder="Password (min 8 chars)"
-              placeholderTextColor="#888"
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={setPassword}
@@ -187,14 +168,7 @@ export default function App() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Image
-                source={
-                  showPassword
-                    ? require("@/assets/images/eye-open.png")
-                    : require("@/assets/images/eye-closed.png")
-                }
-                style={styles.eyeIcon}
-              />
+              <Text>{showPassword ? "🙈" : "👁"}</Text>
             </TouchableOpacity>
           </View>
 
@@ -203,36 +177,19 @@ export default function App() {
             <TextInput
               style={styles.passwordInput}
               placeholder="Confirm Password"
-              placeholderTextColor="#888"
               secureTextEntry={!showPassword}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
             />
-            <TouchableOpacity
-              onPress={() => setShowPassword(!showPassword)}
-              style={styles.eyeButton}
-            >
-              <Image
-                source={
-                  showPassword
-                    ? require("@/assets/images/eye-open.png")
-                    : require("@/assets/images/eye-closed.png")
-                }
-                style={styles.eyeIcon}
-              />
-            </TouchableOpacity>            
           </View>
 
-          {/* Plate Number Input */}
           <TextInput
             style={styles.input}
             placeholder="Plate Number"
-            placeholderTextColor="#888"
             value={plateNumber}
             onChangeText={setPlateNumber}
           />
 
-          {/* Upload Plate Number Image */}
           <TouchableOpacity style={styles.uploadButton} onPress={pickPlateImage}>
             <Text style={styles.uploadText}>
               {plateImage ? "Change Plate Image" : "Upload Plate Image"}
@@ -243,20 +200,9 @@ export default function App() {
             <Image source={{ uri: plateImage }} style={styles.idPreview} />
           )}
 
-          <View style={styles.dividerContainer}>
-            <View style={styles.divider} />
-          </View>
-
-          <TouchableOpacity style={styles.signInButton} onPress={handleSignUp}>
-            <Text style={styles.signInText}>Sign Up</Text>
+          <TouchableOpacity style={styles.signUpButton} onPress={handleSignUp}>
+            <Text style={styles.signUpText}>Sign Up</Text>
           </TouchableOpacity>
-
-          <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => router.push("/login")}>
-              <Text style={styles.signupLink}>Login</Text>
-            </TouchableOpacity>
-          </View>
         </KeyboardAwareScrollView>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -264,39 +210,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#F2F4F8",
-  },
-  container: {
-    padding: 20,
-    alignItems: "center",
-  },
-  headerContainer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    width: "100%",
-    marginBottom: 20,
-    marginTop: 10,
-  },
-  textContainer: {
-    flexShrink: 1,
-  },
-  logo: {
-    width: 80,
-    height: 80,
-    marginLeft: 10,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "bold",
-  },
-  subtitle: {
-    fontSize: 14,
-    color: "#666",
-    marginTop: 4,
-  },
+  safeArea: { flex: 1, backgroundColor: "#F2F4F8" },
+  container: { padding: 20, alignItems: "center" },
+  headerContainer: { marginBottom: 20 },
+  title: { fontSize: 26, fontWeight: "bold" },
   input: {
     width: "100%",
     height: 50,
@@ -306,25 +223,6 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     borderWidth: 1,
     borderColor: "#ccc",
-  },
-  uploadButton: {
-    backgroundColor: "#5C2928",
-    paddingVertical: 15,
-    borderRadius: 8,
-    width: "100%",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  uploadText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  idPreview: {
-    width: "100%",
-    height: 220,
-    borderRadius: 8,
-    marginBottom: 15,
   },
   passwordContainer: {
     width: "100%",
@@ -336,20 +234,24 @@ const styles = StyleSheet.create({
     borderColor: "#ccc",
     marginBottom: 15,
   },
-  passwordInput: {
-    flex: 1,
-    height: 50,
-    paddingHorizontal: 15,
+  passwordInput: { flex: 1, height: 50, paddingHorizontal: 15 },
+  eyeButton: { paddingHorizontal: 10 },
+  uploadButton: {
+    backgroundColor: "#5C2928",
+    paddingVertical: 15,
+    borderRadius: 8,
+    width: "100%",
+    alignItems: "center",
+    marginBottom: 10,
   },
-  eyeButton: {
-    paddingHorizontal: 10,
+  uploadText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  idPreview: {
+    width: "100%",
+    height: 220,
+    borderRadius: 8,
+    marginBottom: 15,
   },
-  eyeIcon: {
-    width: 20,
-    height: 10,
-    tintColor: "#888",
-  },
-  signInButton: {
+  signUpButton: {
     backgroundColor: "#5C2928",
     paddingVertical: 15,
     width: "100%",
@@ -357,32 +259,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 10,
   },
-  signInText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  signupContainer: {
-    flexDirection: "row",
-    marginTop: 15,
-    marginBottom: 30,
-  },
-  signupText: {
-    color: "#666",
-  },
-  signupLink: {
-    color: "#5C2928",
-    fontWeight: "bold",
-  },
-  dividerContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 10,
-    width: "100%",
-  },
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "#ccc",
-  },
+  signUpText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });

@@ -23,41 +23,36 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
 
-  // Called after successful sign-in to finish profile setup if pending_profile exists
   const postLoginSetup = async (userId: string) => {
-    try {
-      const raw = await AsyncStorage.getItem("pending_profile");
-      if (!raw) return;
-      const profile = JSON.parse(raw) as {
-        firstName?: string;
-        lastName?: string;
-        email?: string;
-        idType?: string;
-        idImage?: string | null; // local uri
-      };
+  try {
+    // Check commuter profile
+    const rawCommuter = await AsyncStorage.getItem("pending_profile");
+    const rawDriver = await AsyncStorage.getItem("pending_driver_profile");
+
+    if (rawCommuter) {
+      const profile = JSON.parse(rawCommuter);
 
       let downloadURL: string | null = null;
 
       if (profile.idType && profile.idType !== "Regular" && profile.idImage) {
-        // convert file -> base64 -> ArrayBuffer
         const base64 = await readAsStringAsync(profile.idImage, { encoding: "base64" });
         const arrayBuffer = decode(base64);
 
         const safeType = profile.idType.replace(/\s+/g, "_");
         const fileName = `${userId}/${safeType}.jpg`;
-        
-        const { error: storageError } = await supabase.storage.from("ids").upload(fileName, arrayBuffer, {
-          contentType: "image/jpeg",
-          upsert: true,
-        });
+
+        const { error: storageError } = await supabase.storage
+          .from("ids")
+          .upload(fileName, arrayBuffer, {
+            contentType: "image/jpeg",
+            upsert: true,
+          });
         if (storageError) throw storageError;
 
-        // get public url (if bucket is public)
         const { data: publicUrlData } = supabase.storage.from("ids").getPublicUrl(fileName);
         downloadURL = publicUrlData?.publicUrl ?? null;
       }
 
-      // Insert commuter row
       const { error: insertError } = await supabase.from("commuters").insert([
         {
           commuter_id: userId,
@@ -71,23 +66,58 @@ export default function LoginScreen() {
       ]);
 
       if (insertError) throw insertError;
-
-      // cleanup
       await AsyncStorage.removeItem("pending_profile");
-      console.log("Profile setup completed for user", userId);
-    } catch (err: any) {
-      console.error("postLoginSetup error:", err);
-  
-      let msg = "Profile setup failed.";
-      if (err?.message) {
-        msg += `\n\nDetails: ${err.message}`;
-      } else {
-        msg += `\n\n${JSON.stringify(err, null, 2)}`;
-      }
-  
-      Alert.alert("Profile setup failed", msg);
+      console.log("✅ Commuter profile setup completed");
     }
-  };
+
+    if (rawDriver) {
+      const profile = JSON.parse(rawDriver);
+
+      let plateUrl: string | null = null;
+
+      if (profile.plateImage) {
+        const base64 = await readAsStringAsync(profile.plateImage, { encoding: "base64" });
+        const arrayBuffer = decode(base64);
+
+        const fileName = `${userId}/plate.jpg`;
+        const { error: storageError } = await supabase.storage
+          .from("plates")
+          .upload(fileName, arrayBuffer, {
+            contentType: "image/jpeg",
+            upsert: true,
+          });
+        if (storageError) throw storageError;
+
+        const { data: publicUrlData } = supabase.storage.from("plates").getPublicUrl(fileName);
+        plateUrl = publicUrlData?.publicUrl ?? null;
+      }
+
+      const { error: insertError } = await supabase.from("drivers").insert([
+        {
+          driver_id: userId,
+          first_name: profile.firstName ?? null,
+          last_name: profile.lastName ?? null,
+          email: profile.email ?? null,
+          plate_no: profile.plateNumber ?? null,
+          plate_image_url: plateUrl,
+          created_at: new Date().toISOString(),
+        },
+      ]);
+
+      if (insertError) throw insertError;
+      await AsyncStorage.removeItem("pending_driver_profile");
+      console.log("✅ Driver profile setup completed");
+    }
+  } catch (err: unknown) {
+    console.error("postLoginSetup error:", err);
+    if(err instanceof Error){
+      Alert.alert("Profile setup failed", err.message);
+    } else {
+      Alert.alert("Profile setup faild", "Something went wrong.")
+    }
+  }
+};
+
 
   const handleSignIn = async () => {
     try {
@@ -104,13 +134,37 @@ export default function LoginScreen() {
       const userId = data.user?.id;
       console.log("Logged in:", userId);
 
-      // Attempt to finish profile setup if there is a pending_profile
+      // After successful login
       if (userId) {
         await postLoginSetup(userId);
+
+        // Check if commuter
+        const { data: commuterRow } = await supabase
+          .from("commuters")
+          .select("commuter_id")
+          .eq("commuter_id", userId)
+          .single();
+
+        if (commuterRow) {
+          router.replace("/(usertabs)/home" as Href);
+          return;
+        }
+
+        // Check if driver
+        const { data: driverRow } = await supabase
+          .from("drivers")
+          .select("driver_id")
+          .eq("driver_id", userId)
+          .single();
+
+        if (driverRow) {
+          router.replace("/(drivertabs)/driverhome" as Href);
+          return;
+        }
+
+        throw new Error("No profile found for this user");
       }
 
-      // Navigate to your app (home)
-      router.replace("/(usertabs)/home" as Href);
     } catch (err) {
       console.log("signin error:", err);
       if (err instanceof Error) {
