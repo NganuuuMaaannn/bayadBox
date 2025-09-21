@@ -1,43 +1,85 @@
+// screens/Login.tsx
 import { useRouter, type Href } from "expo-router";
 import React, { useState } from "react";
-import {
-  Image,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { Image, StyleSheet, Text, View, Alert } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../firebase/firebaseConfig";
+import { supabase } from "../supabase/supabaseClient";
 
 import CustomInput from "@/components/CustomInput";
 import PasswordInput from "@/components/PasswordInput";
 import CustomButton from "@/components/CustomButton";
 import ErrorModal from "@/components/ErrorModal";
 
+import * as SecureStore from "expo-secure-store";
+
 export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorModalVisible, setErrorModalVisible] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [loading, setLoading] = useState(false);
   const router = useRouter();
 
   const handleSignIn = async () => {
     try {
-      const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      console.log("Logged in:", userCredential.user.uid);
-      router.replace("/(usertabs)/home" as Href);
-    } catch (err: any) {
-      if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password") {
-        setErrorMessage("Incorrect email or password. Please try again.");
-      } else if (err.code === "auth/user-not-found") {
-        setErrorMessage("No account found with this email.");
+      if (loading) return;
+      setLoading(true);
+
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) throw error;
+
+      const userId = data.user?.id;
+      if (data.session) {
+        const { access_token, refresh_token } = data.session;
+        await SecureStore.setItemAsync("access_token", access_token);
+        await SecureStore.setItemAsync("refresh_token", refresh_token);
+      }
+
+      if (userId) {
+        // 🔹 Check commuter profile
+        const { data: commuterRow } = await supabase
+          .from("commuters")
+          .select("commuter_id")
+          .eq("commuter_id", userId)
+          .maybeSingle();
+
+        if (commuterRow) {
+          router.replace("/(usertabs)/home" as Href);
+          return;
+        }
+
+        // 🔹 Check driver profile
+        const { data: driverRow } = await supabase
+          .from("drivers")
+          .select("driver_id")
+          .eq("driver_id", userId)
+          .maybeSingle();
+
+        if (driverRow) {
+          router.replace("/(drivertabs)/driverhome" as Href);
+          return;
+        }
+
+        throw new Error("No profile found for this user");
+      }
+    } catch (err) {
+      console.log("signin error:", err);
+      if (err instanceof Error) {
+        if (err.message.includes("Invalid login credentials")) {
+          setErrorMessage("Incorrect email or password. Please try again.");
+        } else {
+          setErrorMessage(err.message);
+        }
       } else {
         setErrorMessage("Please check your credentials.");
       }
       setErrorModalVisible(true);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -48,7 +90,6 @@ export default function LoginScreen() {
           contentContainerStyle={styles.container}
           enableOnAndroid={true}
           extraScrollHeight={20}
-          keyboardShouldPersistTaps="handled"
         >
           <Image
             source={require("@/assets/images/BayadBoxLogo2.png")}
@@ -59,23 +100,14 @@ export default function LoginScreen() {
           <Text style={styles.title}>Login</Text>
           <Text style={styles.subtitle}>Please Sign in to continue.</Text>
 
-          {/* 🔹 Email Input */}
-          <CustomInput
-            placeholder="Email"
-            value={email}
-            onChangeText={setEmail}
+          <CustomInput placeholder="Email" value={email} onChangeText={setEmail} />
+          <PasswordInput value={password} onChangeText={setPassword} />
+
+          <CustomButton
+            title={loading ? "Logging in..." : "Login"}
+            onPress={handleSignIn}
           />
 
-          {/* 🔹 Password Input */}
-          <PasswordInput
-            value={password}
-            onChangeText={setPassword}
-          />
-
-          {/* 🔹 Sign In Button */}
-          <CustomButton title="Login" onPress={handleSignIn} />
-
-          {/* 🔹 Sign Up Link */}
           <View style={styles.signupContainer}>
             <Text style={styles.signupText}>Don’t have an account? </Text>
             <Text
@@ -87,7 +119,6 @@ export default function LoginScreen() {
           </View>
         </KeyboardAwareScrollView>
 
-        {/* 🔹 Error Modal */}
         <ErrorModal
           visible={errorModalVisible}
           title="Login Failed"
@@ -100,41 +131,12 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#F2F4F8",
-  },
-  container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 20,
-  },
-  logo: {
-    width: 200,
-    height: 200,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "bold",
-    marginTop: 30,
-    alignSelf: "flex-start",
-  },
-  subtitle: {
-    fontSize: 14,
-    color: "#666",
-    marginBottom: 20,
-    alignSelf: "flex-start",
-  },
-  signupContainer: {
-    flexDirection: "row",
-    marginTop: 15,
-  },
-  signupText: {
-    color: "#666",
-  },
-  signupLink: {
-    color: "#5C2928",
-    fontWeight: "bold",
-  },
+  safeArea: { flex: 1, backgroundColor: "#F2F4F8" },
+  container: { flex: 1, justifyContent: "center", alignItems: "center", padding: 20 },
+  logo: { width: 200, height: 200 },
+  title: { fontSize: 26, fontWeight: "bold", marginTop: 30, alignSelf: "flex-start" },
+  subtitle: { fontSize: 14, color: "#666", marginBottom: 20, alignSelf: "flex-start" },
+  signupContainer: { flexDirection: "row", marginTop: 15 },
+  signupText: { color: "#666" },
+  signupLink: { color: "#5C2928", fontWeight: "bold" },
 });

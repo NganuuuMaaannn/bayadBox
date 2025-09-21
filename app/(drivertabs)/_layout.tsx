@@ -9,6 +9,9 @@ import {
   View,
 } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { useEffect } from "react";
+import * as SecureStore from 'expo-secure-store';
+import { supabase } from '@/supabase/supabaseClient';
 
 // Custom tab bar button that disables ripple + opacity
 const NoEffectTabBarButton = React.forwardRef<any, PressableProps>(
@@ -27,6 +30,33 @@ const NoEffectTabBarButton = React.forwardRef<any, PressableProps>(
 NoEffectTabBarButton.displayName = "NoEffectTabBarButton";
 
 export default function TabsLayout() {
+  
+  useEffect(() => {
+    const restoreSession = async () => {
+      const accessToken = await SecureStore.getItemAsync("access_token");
+      const refreshToken = await SecureStore.getItemAsync("refresh_token");
+  
+      if (accessToken && refreshToken) {
+        const { data, error } = await supabase.auth.setSession({
+          access_token: accessToken,
+          refresh_token: refreshToken,
+        });
+        if (error) {
+          console.log("restore session error:", error);
+          await SecureStore.deleteItemAsync("access_token");
+          await SecureStore.deleteItemAsync("refresh_token");
+        } else if (!data.session) {
+
+          await SecureStore.deleteItemAsync("access_token");
+          await SecureStore.deleteItemAsync("refresh_token");
+        }
+      }
+    };
+  
+    restoreSession();
+  }, []);
+  
+
   return (
     <SafeAreaProvider>
       <Tabs

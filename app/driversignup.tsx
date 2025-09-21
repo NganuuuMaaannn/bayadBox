@@ -1,4 +1,6 @@
+// screens/DriverSignup.tsx
 import * as ImagePicker from "expo-image-picker";
+import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -12,18 +14,10 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { supabase } from "../supabase/supabaseClient";
+import postLoginSetup from "./utils/postLoginSetup";
 
-import { auth, db } from "@/firebase/firebaseConfig";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc } from "firebase/firestore";
-import {
-  getDownloadURL,
-  getStorage,
-  ref as storageRef,
-  uploadBytes,
-} from "firebase/storage";
-
-export default function App() {
+export default function DriverSignup() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
@@ -32,32 +26,36 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
   const router = useRouter();
 
-  const plateRegex = /^[A-Z]{3}\s\d{3,4}$/;
+  // Flexible PH plate regex (ABC 123, ABC 1234, ABC 12D, 123 ABC)
+  const plateRegex = /^([A-Z]{3}\s\d{3,4}|[A-Z]{3}\s\d{2}[A-Z]|[0-9]{3}\s[A-Z]{3})$/;
 
   const pickPlateImage = async () => {
-    const permissionResult =
-      await ImagePicker.requestMediaLibraryPermissionsAsync();
-
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
       Alert.alert("Permission Required", "You need to allow access to photos.");
       return;
     }
 
-    let result = await ImagePicker.launchImageLibraryAsync({
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [4, 3],
-      quality: 1,
+      quality: 0.8,
     });
 
-    if (!result.canceled) {
+    if (!result.canceled && result.assets.length > 0) {
       setPlateImage(result.assets[0].uri);
     }
   };
 
   const handleSignUp = async () => {
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      Alert.alert("Error", "All fields are required.");
+      return;
+    }
     if (password.length < 8) {
       Alert.alert("Error", "Password must be at least 8 characters long.");
       return;
@@ -66,14 +64,10 @@ export default function App() {
       Alert.alert("Error", "Passwords do not match.");
       return;
     }
-    if (!plateNumber.trim()) {
-      Alert.alert("Error", "Please enter your plate number.");
-      return;
-    }
     if (!plateRegex.test(plateNumber.toUpperCase())) {
       Alert.alert(
         "Invalid Plate Number",
-        "Plate number must follow format: ABC 123 or ABC 1234."
+        "Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC."
       );
       return;
     }
@@ -83,40 +77,39 @@ export default function App() {
     }
 
     try {
-      const userCredential = await createUserWithEmailAndPassword(
-        auth,
+      // 1. Create auth user
+      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email,
-        password
-      );
-      const uid = userCredential.user.uid;
-
-      let downloadURL: string | null = null;
-
-      if (plateImage) {
-        const response = await fetch(plateImage);
-        const blob = await response.blob();
-        const fileRef = storageRef(getStorage(), `plates/${uid}_plate.jpg`);
-        await uploadBytes(fileRef, blob);
-        downloadURL = await getDownloadURL(fileRef);
-      }
-
-      await setDoc(doc(db, "users", uid), {
-        firstName,
-        lastName,
-        email,
-        plateNumber,
-        plateImageUrl: downloadURL,
-        createdAt: new Date().toISOString(),
+        password,
       });
+      if (signUpError) throw signUpError;
+      if (!signUpData.user) throw new Error("Signup failed. Try again.");
 
-      Alert.alert("Success", "Account successfully created!");
-      router.push("/login");
-    } catch (error: unknown) {
-      if (error instanceof Error) {
-        Alert.alert("Error", error.message);
-      } else {
-        Alert.alert("Error", "Something went wrong.");
+      // 2. Immediately sign in
+      const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (loginError) throw loginError;
+
+      // 3. Save session tokens securely
+      if (loginData.session) {
+        const { access_token, refresh_token } = loginData.session;
+        await SecureStore.setItemAsync("access_token", access_token);
+        await SecureStore.setItemAsync("refresh_token", refresh_token);
       }
+
+      // 4. Run postLoginSetup with driver profile (no AsyncStorage)
+      if (loginData.user) {
+        const profile = { firstName, lastName, email, plateNumber, plateImage };
+        await postLoginSetup(loginData.user.id, profile);
+      }
+
+      Alert.alert("Welcome!", "Driver account created and logged in automatically.");
+      router.replace("/(drivertabs)/driverhome");
+    } catch (error) {
+      console.error("Driver signup error:", error);
+      Alert.alert("Error", error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -130,22 +123,12 @@ export default function App() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.headerContainer}>
-            <View style={styles.textContainer}>
-              <Text style={styles.title}>Jeepney Driver</Text>
-              <Text style={styles.subtitle}>Please Sign up to continue.</Text>
-            </View>
-
-            <Image
-              source={require("@/assets/images/BayadBoxLogo.png")}
-              style={styles.logo}
-              resizeMode="contain"
-            />
+            <Text style={styles.title}>Driver Sign Up</Text>
           </View>
 
           <TextInput
             style={styles.input}
             placeholder="First name"
-            placeholderTextColor="#888"
             value={firstName}
             onChangeText={setFirstName}
           />
@@ -153,7 +136,6 @@ export default function App() {
           <TextInput
             style={styles.input}
             placeholder="Last name"
-            placeholderTextColor="#888"
             value={lastName}
             onChangeText={setLastName}
           />
@@ -161,8 +143,8 @@ export default function App() {
           <TextInput
             style={styles.input}
             placeholder="Email"
-            placeholderTextColor="#888"
             keyboardType="email-address"
+            autoCapitalize="none"
             value={email}
             onChangeText={setEmail}
           />
@@ -172,7 +154,6 @@ export default function App() {
             <TextInput
               style={styles.passwordInput}
               placeholder="Password (min 8 chars)"
-              placeholderTextColor="#888"
               secureTextEntry={!showPassword}
               value={password}
               onChangeText={setPassword}
@@ -181,14 +162,7 @@ export default function App() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Image
-                source={
-                  showPassword
-                    ? require("@/assets/images/eye-open.png")
-                    : require("@/assets/images/eye-closed.png")
-                }
-                style={styles.eyeIcon}
-              />
+              <Text>{showPassword ? "🙈" : "👁"}</Text>
             </TouchableOpacity>
           </View>
 
@@ -197,7 +171,6 @@ export default function App() {
             <TextInput
               style={styles.passwordInput}
               placeholder="Confirm Password"
-              placeholderTextColor="#888"
               secureTextEntry={!showPassword}
               value={confirmPassword}
               onChangeText={setConfirmPassword}
@@ -206,51 +179,29 @@ export default function App() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Image
-                source={
-                  showPassword
-                    ? require("@/assets/images/eye-open.png")
-                    : require("@/assets/images/eye-closed.png")
-                }
-                style={styles.eyeIcon}
-              />
-            </TouchableOpacity>            
+              <Text>{showPassword ? "🙈" : "👁"}</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Plate Number Input */}
           <TextInput
             style={styles.input}
             placeholder="Plate Number"
-            placeholderTextColor="#888"
+            autoCapitalize="characters"
             value={plateNumber}
             onChangeText={setPlateNumber}
           />
 
-          {/* Upload Plate Number Image */}
           <TouchableOpacity style={styles.uploadButton} onPress={pickPlateImage}>
             <Text style={styles.uploadText}>
               {plateImage ? "Change Plate Image" : "Upload Plate Image"}
             </Text>
           </TouchableOpacity>
 
-          {plateImage && (
-            <Image source={{ uri: plateImage }} style={styles.idPreview} />
-          )}
+          {plateImage && <Image source={{ uri: plateImage }} style={styles.idPreview} />}
 
-          <View style={styles.dividerContainer}>
-            <View style={styles.divider} />
-          </View>
-
-          <TouchableOpacity style={styles.signInButton} onPress={handleSignUp}>
-            <Text style={styles.signInText}>Sign Up</Text>
+          <TouchableOpacity style={styles.signUpButton} onPress={handleSignUp}>
+            <Text style={styles.signUpText}>Sign Up</Text>
           </TouchableOpacity>
-
-          <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => router.push("/login")}>
-              <Text style={styles.signupLink}>Login</Text>
-            </TouchableOpacity>
-          </View>
         </KeyboardAwareScrollView>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -258,39 +209,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: "#F2F4F8",
-  },
-  container: {
-    padding: 20,
-    alignItems: "center",
-  },
-  headerContainer: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    justifyContent: "space-between",
-    width: "100%",
-    marginBottom: 20,
-    marginTop: 10,
-  },
-  textContainer: {
-    flexShrink: 1,
-  },
-  logo: {
-    width: 80,
-    height: 80,
-    marginLeft: 10,
-  },
-  title: {
-    fontSize: 26,
-    fontWeight: "bold",
-  },
-  subtitle: {
-    fontSize: 14,
-    color: "#666",
-    marginTop: 4,
-  },
+  safeArea: { flex: 1, backgroundColor: "#F2F4F8" },
+  container: { padding: 20, alignItems: "center" },
+  headerContainer: { marginBottom: 20 },
+  title: { fontSize: 26, fontWeight: "bold" },
   input: {
     width: "100%",
     height: 50,
@@ -300,25 +222,6 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     borderWidth: 1,
     borderColor: "#ccc",
-  },
-  uploadButton: {
-    backgroundColor: "#5C2928",
-    paddingVertical: 15,
-    borderRadius: 8,
-    width: "100%",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  uploadText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  idPreview: {
-    width: "100%",
-    height: 220,
-    borderRadius: 8,
-    marginBottom: 15,
   },
   passwordContainer: {
     width: "100%",
@@ -330,20 +233,24 @@ const styles = StyleSheet.create({
     borderColor: "#ccc",
     marginBottom: 15,
   },
-  passwordInput: {
-    flex: 1,
-    height: 50,
-    paddingHorizontal: 15,
+  passwordInput: { flex: 1, height: 50, paddingHorizontal: 15 },
+  eyeButton: { paddingHorizontal: 10 },
+  uploadButton: {
+    backgroundColor: "#5C2928",
+    paddingVertical: 15,
+    borderRadius: 8,
+    width: "100%",
+    alignItems: "center",
+    marginBottom: 10,
   },
-  eyeButton: {
-    paddingHorizontal: 10,
+  uploadText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  idPreview: {
+    width: "100%",
+    height: 220,
+    borderRadius: 8,
+    marginBottom: 15,
   },
-  eyeIcon: {
-    width: 20,
-    height: 10,
-    tintColor: "#888",
-  },
-  signInButton: {
+  signUpButton: {
     backgroundColor: "#5C2928",
     paddingVertical: 15,
     width: "100%",
@@ -351,32 +258,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     marginTop: 10,
   },
-  signInText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  signupContainer: {
-    flexDirection: "row",
-    marginTop: 15,
-    marginBottom: 30,
-  },
-  signupText: {
-    color: "#666",
-  },
-  signupLink: {
-    color: "#5C2928",
-    fontWeight: "bold",
-  },
-  dividerContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginVertical: 10,
-    width: "100%",
-  },
-  divider: {
-    flex: 1,
-    height: 1,
-    backgroundColor: "#ccc",
-  },
+  signUpText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });
