@@ -12,7 +12,7 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-
+import * as SecureStore from "expo-secure-store";
 import { supabase } from "@/supabase/supabaseClient";
 
 export default function TripHistoryScreen() {
@@ -54,14 +54,36 @@ export default function TripHistoryScreen() {
   }, []);
 
   const handleLogout = async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      router.replace("/SplashScreen");
-    } catch (err) {
-      console.error("Logout error:", err);
-      Alert.alert("Error", "Could not log out. Please try again.");
-    }
+    Alert.alert(
+      "Confirm Logout",
+      "Are you sure you want to log out?",
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Logout",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const { error } = await supabase.auth.signOut();
+              if (error) throw error;
+  
+              await SecureStore.deleteItemAsync("access_token");
+              await SecureStore.deleteItemAsync("refresh_token");
+              await SecureStore.deleteItemAsync("pin");
+  
+              router.replace("/SplashScreen");
+            } catch (err) {
+              console.error("Logout error:", err);
+              Alert.alert("Error", "Could not log out. Please try again.");
+            }
+          },
+        },
+      ],
+      { cancelable: true }
+    );
   };
 
   return (
@@ -125,6 +147,19 @@ export default function TripHistoryScreen() {
           <View style={styles.cardRow}>
             <Ionicons name="document-text-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Terms and Conditions</Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.card}
+          onPress={() => router.push("/setpin")}
+        >
+          <View style={styles.cardRow}>
+            <Ionicons name="key-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>
+              {userData?.pin ? "Update Access PIN" : "Set Access PIN"}
+            </Text>
           </View>
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>

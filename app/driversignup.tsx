@@ -1,4 +1,6 @@
+// screens/DriverSignup.tsx
 import * as ImagePicker from "expo-image-picker";
+import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -12,9 +14,8 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-
 import { supabase } from "../supabase/supabaseClient";
+import postLoginSetup from "./utils/postLoginSetup";
 
 export default function DriverSignup() {
   const [firstName, setFirstName] = useState("");
@@ -27,30 +28,34 @@ export default function DriverSignup() {
   const [showPassword, setShowPassword] = useState(false);
 
   const router = useRouter();
-  const plateRegex = /^[A-Z]{3}\s\d{3,4}$/;
+
+  // Flexible PH plate regex (ABC 123, ABC 1234, ABC 12D, 123 ABC)
+  const plateRegex = /^([A-Z]{3}\s\d{3,4}|[A-Z]{3}\s\d{2}[A-Z]|[0-9]{3}\s[A-Z]{3})$/;
 
   const pickPlateImage = async () => {
-    const permissionResult =
-      await ImagePicker.requestMediaLibraryPermissionsAsync();
-
+    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
       Alert.alert("Permission Required", "You need to allow access to photos.");
       return;
     }
 
-    let result = await ImagePicker.launchImageLibraryAsync({
+    const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [4, 3],
-      quality: 1,
+      quality: 0.8,
     });
 
-    if (!result.canceled) {
+    if (!result.canceled && result.assets.length > 0) {
       setPlateImage(result.assets[0].uri);
     }
   };
 
   const handleSignUp = async () => {
+    if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      Alert.alert("Error", "All fields are required.");
+      return;
+    }
     if (password.length < 8) {
       Alert.alert("Error", "Password must be at least 8 characters long.");
       return;
@@ -59,14 +64,10 @@ export default function DriverSignup() {
       Alert.alert("Error", "Passwords do not match.");
       return;
     }
-    if (!plateNumber.trim()) {
-      Alert.alert("Error", "Please enter your plate number.");
-      return;
-    }
     if (!plateRegex.test(plateNumber.toUpperCase())) {
       Alert.alert(
         "Invalid Plate Number",
-        "Plate number must follow format: ABC 123 or ABC 1234."
+        "Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC."
       );
       return;
     }
@@ -76,47 +77,39 @@ export default function DriverSignup() {
     }
 
     try {
-      // 1. Create user in auth
-      const { data: signUpData, error: signUpError } =
-        await supabase.auth.signUp({
-          email,
-          password,
-        });
-
-      if (signUpError) throw signUpError;
-      const user = signUpData.user;
-      if (!user) throw new Error("User signup failed");
-
-      // 2. Store pending profile in AsyncStorage
-      const pendingProfile = {
-        firstName,
-        lastName,
+      // 1. Create auth user
+      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email,
-        plateNumber,
-        plateImage,
-      };
+        password,
+      });
+      if (signUpError) throw signUpError;
+      if (!signUpData.user) throw new Error("Signup failed. Try again.");
 
-      await AsyncStorage.setItem(
-        "pending_driver_profile",
-        JSON.stringify(pendingProfile)
-      );
+      // 2. Immediately sign in
+      const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (loginError) throw loginError;
 
-      if (!signUpData.user) {
-        // often means email confirmation required
-        Alert.alert(
-          "Account created",
-          "Please check your email and confirm your account. After confirmation, log in to complete profile setup."
-        );
-      } else {
-        Alert.alert("Account created", "You can now log in to complete profile setup.");
+      // 3. Save session tokens securely
+      if (loginData.session) {
+        const { access_token, refresh_token } = loginData.session;
+        await SecureStore.setItemAsync("access_token", access_token);
+        await SecureStore.setItemAsync("refresh_token", refresh_token);
       }
-      router.push("/login");
+
+      // 4. Run postLoginSetup with driver profile (no AsyncStorage)
+      if (loginData.user) {
+        const profile = { firstName, lastName, email, plateNumber, plateImage };
+        await postLoginSetup(loginData.user.id, profile);
+      }
+
+      Alert.alert("Welcome!", "Driver account created and logged in automatically.");
+      router.replace("/(drivertabs)/driverhome");
     } catch (error) {
-      if (error instanceof Error) {
-        Alert.alert("Error", error.message);
-      } else {
-        Alert.alert("Error", String(error));
-      }
+      console.error("Driver signup error:", error);
+      Alert.alert("Error", error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -151,6 +144,7 @@ export default function DriverSignup() {
             style={styles.input}
             placeholder="Email"
             keyboardType="email-address"
+            autoCapitalize="none"
             value={email}
             onChangeText={setEmail}
           />
@@ -181,11 +175,18 @@ export default function DriverSignup() {
               value={confirmPassword}
               onChangeText={setConfirmPassword}
             />
+            <TouchableOpacity
+              onPress={() => setShowPassword(!showPassword)}
+              style={styles.eyeButton}
+            >
+              <Text>{showPassword ? "🙈" : "👁"}</Text>
+            </TouchableOpacity>
           </View>
 
           <TextInput
             style={styles.input}
             placeholder="Plate Number"
+            autoCapitalize="characters"
             value={plateNumber}
             onChangeText={setPlateNumber}
           />
@@ -196,9 +197,7 @@ export default function DriverSignup() {
             </Text>
           </TouchableOpacity>
 
-          {plateImage && (
-            <Image source={{ uri: plateImage }} style={styles.idPreview} />
-          )}
+          {plateImage && <Image source={{ uri: plateImage }} style={styles.idPreview} />}
 
           <TouchableOpacity style={styles.signUpButton} onPress={handleSignUp}>
             <Text style={styles.signUpText}>Sign Up</Text>

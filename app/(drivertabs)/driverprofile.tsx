@@ -1,8 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View, Alert } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  Alert,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import * as SecureStore from "expo-secure-store";
 
 import { supabase } from "@/supabase/supabaseClient";
 
@@ -44,15 +54,35 @@ export default function DriverProfile() {
     fetchDriver();
   }, []);
 
-  const handleLogout = async () => {
-    try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-      router.replace("/SplashScreen");
-    } catch (err) {
-      console.error("Logout error:", err);
-      Alert.alert("Logout failed", "Something went wrong during logout.");
-    }
+  const handleLogout = () => {
+    Alert.alert(
+      "Confirm Logout",
+      "Are you sure you want to log out?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Logout",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const { error } = await supabase.auth.signOut();
+              if (error) throw error;
+
+              // Clear stored tokens
+              await SecureStore.deleteItemAsync("access_token");
+              await SecureStore.deleteItemAsync("refresh_token");
+              await SecureStore.deleteItemAsync("pin");
+
+              router.replace("/SplashScreen");
+            } catch (err) {
+              console.error("Logout error:", err);
+              Alert.alert("Logout failed", "Something went wrong during logout.");
+            }
+          },
+        },
+      ],
+      { cancelable: true }
+    );
   };
 
   return (
@@ -113,14 +143,24 @@ export default function DriverProfile() {
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.card} onPress={() => router.push("/setpin")}>
+          <View style={styles.cardRow}>
+            <Ionicons name="key-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>
+              {userData?.pin ? "Update Access PIN" : "Set Access PIN"}
+            </Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
         {/* Divider */}
         <View style={styles.divider} />
 
         {/* Logout */}
         <TouchableOpacity style={styles.card} onPress={handleLogout}>
           <View style={styles.cardRow}>
-            <Ionicons name="log-out-outline" size={20} color="#5C2928" />
-            <Text style={styles.cardText}>Log Out</Text>
+            <Ionicons name="log-out-outline" size={20} color="#d32f2f" />
+            <Text style={[styles.cardText, { color: "#d32f2f" }]}>Log Out</Text>
           </View>
         </TouchableOpacity>
       </ScrollView>
