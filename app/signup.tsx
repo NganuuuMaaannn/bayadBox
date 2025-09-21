@@ -1,7 +1,7 @@
-// screens/SignUp.tsx (overwrite your existing file)
+// screens/SignUp.tsx
 import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
@@ -17,6 +17,7 @@ import {
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../supabase/supabaseClient";
+import postLoginSetup from "./utils/postLoginSetup";
 
 type IdType = "Regular" | "Student ID" | "Senior/PWD ID";
 
@@ -31,6 +32,8 @@ export default function SignUpScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   const pickImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -47,25 +50,22 @@ export default function SignUpScreen() {
     });
 
     if (!result.canceled && result.assets?.length) {
-      const uri = result.assets[0].uri;
-      setIdImage(uri);
-      console.log("picked uri:", uri);
-    }
-  };
-
-  // Save pending profile to AsyncStorage for post-login processing
-  const savePendingProfile = async (profile: Record<string, any>) => {
-    try {
-      await AsyncStorage.setItem("pending_profile", JSON.stringify(profile));
-    } catch (e) {
-      console.warn("Failed saving pending profile:", e);
+      setIdImage(result.assets[0].uri);
     }
   };
 
   const handleSignUp = async () => {
     try {
       if (loading) return;
-      // client-side validation
+
+      if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+        Alert.alert("Error", "All fields are required.");
+        return;
+      }
+      if (!emailRegex.test(email)) {
+        Alert.alert("Error", "Please enter a valid email address.");
+        return;
+      }
       if (password.length < 8) {
         Alert.alert("Error", "Password must be at least 8 characters long.");
         return;
@@ -81,42 +81,31 @@ export default function SignUpScreen() {
 
       setLoading(true);
 
-      // sign up only (do not insert into commuters yet)
+      // 1. Create auth account
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
       });
-
       if (signUpError) throw signUpError;
-
-      // Save the collected profile locally so Login screen can finish setup after auth
-      await savePendingProfile({
-        firstName,
-        lastName,
-        email,
-        idType,
-        idImage, // local URI
-      });
-
-      // Inform user and send them to login to confirm / sign in
-      if (!signUpData.user) {
-        // often means email confirmation required
-        Alert.alert(
-          "Account created",
-          "Please check your email and confirm your account. After confirmation, log in to complete profile setup."
-        );
-      } else {
-        Alert.alert("Account created", "You can now log in to complete profile setup.");
+      if (!signUpData.user || !signUpData.session) {
+        throw new Error("Signup failed. Try again.");
       }
 
-      router.push("/login");
-    } catch (err: unknown) {
-      console.log("signup error:", err);
-      if (err instanceof Error) {
-        Alert.alert("Sign up error", err.message);
-      } else {
-        Alert.alert("Sign up error", "Something went wrong");
-      }
+      // 2. Save tokens
+      const { access_token, refresh_token } = signUpData.session;
+      await SecureStore.setItemAsync("access_token", access_token);
+      await SecureStore.setItemAsync("refresh_token", refresh_token);
+
+      // 3. Create commuter profile in DB
+      const profile = { firstName, lastName, email, idType, idImage };
+      await postLoginSetup(signUpData.user.id, profile);
+
+      // 4. Navigate
+      Alert.alert("Welcome!", "Account created and logged in automatically.");
+      router.replace("/setpin");
+    } catch (err) {
+      console.error("signup error:", err);
+      Alert.alert("Sign up error", err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
@@ -177,8 +166,11 @@ export default function SignUpScreen() {
               value={password}
               onChangeText={setPassword}
             />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeButton}>
-              <Image source={showPassword ? require("@/assets/images/eye-open.png") : require("@/assets/images/eye-closed.png")} style={styles.eyeIcon} />
+            <TouchableOpacity
+              onPress={() => setShowPassword(!showPassword)}
+              style={styles.eyeButton}
+            >
+              <Text>{showPassword ? "🙈" : "👁"}</Text>
             </TouchableOpacity>
           </View>
 
@@ -192,14 +184,17 @@ export default function SignUpScreen() {
               value={confirmPassword}
               onChangeText={setConfirmPassword}
             />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeButton}>
-              <Image source={showPassword ? require("@/assets/images/eye-open.png") : require("@/assets/images/eye-closed.png")} style={styles.eyeIcon} />
+            <TouchableOpacity
+              onPress={() => setShowPassword(!showPassword)}
+              style={styles.eyeButton}
+            >
+              <Text>{showPassword ? "🙈" : "👁"}</Text>
             </TouchableOpacity>
           </View>
 
           {/* ID Type Picker */}
           <View style={styles.pickerContainer}>
-            <Picker selectedValue={idType} onValueChange={(itemValue) => setIdType(itemValue)}>
+            <Picker selectedValue={idType} onValueChange={(itemValue) => setIdType(itemValue as IdType)}>
               <Picker.Item label="Regular" value="Regular" />
               <Picker.Item label="Student ID" value="Student ID" />
               <Picker.Item label="Senior/PWD ID" value="Senior/PWD ID" />
@@ -210,22 +205,20 @@ export default function SignUpScreen() {
           {(idType === "Student ID" || idType === "Senior/PWD ID") && (
             <>
               <TouchableOpacity style={styles.uploadButton} onPress={pickImage}>
-                <Text style={styles.uploadText}>{idImage ? "Change ID Image" : "Upload ID Image"}</Text>
+                <Text style={styles.uploadText}>
+                  {idImage ? "Change ID Image" : "Upload ID Image"}
+                </Text>
               </TouchableOpacity>
               {idImage && <Image source={{ uri: idImage }} style={styles.idPreview} />}
             </>
           )}
-
-          <View style={styles.dividerContainer}>
-            <View style={styles.divider} />
-          </View>
 
           <TouchableOpacity style={styles.signInButton} onPress={handleSignUp} disabled={loading}>
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.signInText}>Sign Up</Text>}
           </TouchableOpacity>
 
           <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Already have account? </Text>
+            <Text style={styles.signupText}>Already have an account? </Text>
             <TouchableOpacity onPress={() => router.push("/login")}>
               <Text style={styles.signupLink}>Login</Text>
             </TouchableOpacity>
@@ -273,7 +266,6 @@ const styles = StyleSheet.create({
   },
   passwordInput: { flex: 1, height: 50, paddingHorizontal: 15 },
   eyeButton: { paddingHorizontal: 10 },
-  eyeIcon: { width: 20, height: 10, tintColor: "#888" },
   pickerContainer: {
     width: "100%",
     borderWidth: 1,
@@ -304,6 +296,4 @@ const styles = StyleSheet.create({
   signupContainer: { flexDirection: "row", marginTop: 15, marginBottom: 30 },
   signupText: { color: "#666" },
   signupLink: { color: "#5C2928", fontWeight: "bold" },
-  dividerContainer: { flexDirection: "row", alignItems: "center", marginVertical: 10, width: "100%" },
-  divider: { flex: 1, height: 1, backgroundColor: "#ccc" },
 });
