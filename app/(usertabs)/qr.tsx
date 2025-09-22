@@ -18,6 +18,7 @@ export default function CameraScanner() {
   );
 
   const handleBarcodeScanned = ({ type, data }: { type: string; data: string }) => {
+    if (scannedData) return; // prevent multiple scans
     console.log(`Scanned [${type}]: ${data}`);
     setScannedData(data);
   };
@@ -56,7 +57,7 @@ export default function CameraScanner() {
             <View style={styles.scannerBox}>
               {isFocused && (
                 <CameraView
-                  style={StyleSheet.absoluteFillObject}
+                  style={{ flex: 1 }} // fixes white screen
                   onBarcodeScanned={handleBarcodeScanned}
                   barcodeScannerSettings={{
                     barcodeTypes: ["qr"],
@@ -98,7 +99,7 @@ const styles = StyleSheet.create({
     padding: 20,
     borderRadius: 10,
     margin: 16,
-    justifyContent: "space-between",
+    justifyContent: "center",
     alignItems: "center",
   },
   headerText: {
@@ -122,7 +123,7 @@ const styles = StyleSheet.create({
     borderColor: "#0066FF",
     borderRadius: 8,
     overflow: "hidden",
-    backgroundColor: "#fff",
+    backgroundColor: "#000", // ensures it's not white
   },
   qrTrips: {
     textAlign: "center",
@@ -156,8 +157,9 @@ const styles = StyleSheet.create({
   },
   resultText: {
     textAlign: "center",
-    marginBottom: 20,
-    fontSize: 12,
+    marginBottom: 10,
+    fontSize: 14,
     color: "#333",
+    fontWeight: "500",
   },
 });
