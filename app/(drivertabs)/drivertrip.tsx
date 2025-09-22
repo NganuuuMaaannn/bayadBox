@@ -193,11 +193,29 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#fff" },
-  titleIcon: { color: "white", fontSize: 28 },
-  map: { flex: 1 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
-  loadingText: { marginTop: 10, fontSize: 16, color: "#5C2928", fontWeight: "bold" },
+  headerTitle: { 
+    fontSize: 20, 
+    fontWeight: "bold", 
+    color: "#fff" 
+  },
+  titleIcon: { 
+    color: "white", 
+    fontSize: 28 
+  },
+  map: { 
+    flex: 1 
+  },
+  loadingContainer: { 
+    flex: 1, 
+    justifyContent: "center", 
+    alignItems: "center" 
+  },
+  loadingText: { 
+    marginTop: 10, 
+    fontSize: 16, 
+    color: "#5C2928", 
+    fontWeight: "bold" 
+  },
   mapTypeButton: {
     position: "absolute",
     bottom: 140,
