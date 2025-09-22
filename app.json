@@ -21,7 +21,12 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "package": "com.jukurenmono.bayadBox"
+      "package": "com.jukurenmono.bayadBox",
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSyD7B-AcGBgp4BoNvKWKotgbxV_0ZMLKX44"
+        }
+      }
     },
     "web": {
       "bundler": "metro",

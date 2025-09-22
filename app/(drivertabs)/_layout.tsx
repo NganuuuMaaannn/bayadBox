@@ -1,4 +1,4 @@
-import { Feather, Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { Entypo, Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 import React from "react";
 import {
@@ -97,9 +97,9 @@ export default function TabsLayout() {
         />
 
         <Tabs.Screen
-          name="driverlivepreview"
+          name="drivertrip"
           options={{
-            title: "Live",
+            title: "Trip",
             tabBarIcon: ({ focused }) => (
               <View
                 style={[
@@ -107,8 +107,8 @@ export default function TabsLayout() {
                   { borderColor: focused ? "#5C2018" : "#999" },
                 ]}
               >
-                <Feather
-                  name="airplay"
+                <Entypo
+                  name="location"
                   size={28}
                   color={focused ? "#5C2018" : "#999"}
                 />
@@ -116,7 +116,7 @@ export default function TabsLayout() {
             ),
             tabBarLabel: ({ focused }) => (
               <Text style={{ color: focused ? "#5C2018" : "gray", fontSize: 12 }}>
-                Live
+                Trip
               </Text>
             ),
           }}
