@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { supabase } from '@/supabase/supabaseClient';
 
 type HistoryItem = {
   id: string;
@@ -10,21 +11,39 @@ type HistoryItem = {
   amount: string;
 };
 
-const topUpHistory: HistoryItem[] = [
-  { id: "1", date: "April 30, 2025", description: "GCash", amount: "+ 60.00" },
-  { id: "2", date: "April 28, 2025", description: "GCash", amount: "+ 25.00" },
-  { id: "3", date: "April 26, 2025", description: "GCash", amount: "+ 35.00" },
-  { id: "4", date: "April 24, 2025", description: "GCash", amount: "+ 10.00" },
-  { id: "5", date: "April 21, 2025", description: "GCash", amount: "+ 20.00" },
-  { id: "6", date: "April 19, 2025", description: "GCash", amount: "+ 40.00" },
-  { id: "7", date: "April 15, 2025", description: "GCash", amount: "+ 30.00" },
-  { id: "8", date: "April 11, 2025", description: "GCash", amount: "+ 100.00" },
-  { id: "9", date: "April 7, 2025", description: "GCash", amount: "+ 20.00" },
-  { id: "10", date: "April 3, 2025", description: "GCash", amount: "+ 50.00" },
-];
 
 export default function TopupScreen() {
+  const [topUpHistory, setTopUpHistory] = useState<HistoryItem[]>([]);
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    const loadTopUps = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+  
+      const { data, error } = await supabase
+        .from("topup_transactions")
+        .select("topup_id, created_at, method, amount")
+        .eq("commuter_id", user.id)
+        .order("created_at", { ascending: false });
+  
+      if (error) {
+        console.error(error);
+      } else {
+        setTopUpHistory(
+          data.map((t) => ({
+            id: t.id,
+            date: new Date(t.created_at).toLocaleDateString(),
+            description: t.method,
+            amount: `+ ₱${Number(t.amount).toFixed(2)}`
+          }))
+        );
+      }
+    };
+  
+    loadTopUps();
+  }, []);
+  
 
   return (
     <SafeAreaView style={styles.container}>

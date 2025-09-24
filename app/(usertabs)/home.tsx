@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { supabase } from "@/supabase/supabaseClient";
 
 type HistoryItem = {
   id: string;
@@ -18,31 +19,67 @@ const tripHistory: HistoryItem[] = [
   { id: "4", date: "April 11, 2025", description: "Acacia to Cabantian", amount: "₱ 20.00" },
 ];
 
-const topUpHistory: HistoryItem[] = [
-  { id: "1", date: "May 4, 2025", description: "GCash", amount: "₱ 100.00" },
-  { id: "2", date: "May 25, 2025", description: "GCash", amount: "₱ 100.00" },
-  { id: "3", date: "April 1, 2025", description: "GCash", amount: "₱ 50.00" },
-  { id: "4", date: "April 8, 2025", description: "GCash", amount: "₱ 100.00" },
-];
-
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const [topUpHistory, setTopUpHistory] = useState<HistoryItem[]>([]);
+  const [balance, setBalance] = useState<number>(0);
 
-  const handleTopup = async () => {
+  useEffect(() => {
+    const loadTopUps = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // ✅ Load commuter balance
+      const { data: commuter, error: commuterError } = await supabase
+        .from("commuters")
+        .select("balance")
+        .eq("commuter_id", user.id)
+        .single();
+
+      if (!commuterError && commuter) {
+        setBalance(commuter.balance);
+      }
+
+      // ✅ Load recent top-up transactions
+      const { data, error } = await supabase
+        .from("topup_transactions")
+        .select("topup_id, created_at, method, amount")
+        .eq("commuter_id", user.id)
+        .order("created_at", { ascending: false })
+        .limit(5);
+
+      if (error) {
+        console.error("❌ Error loading top-ups:", error);
+      } else if (data) {
+        setTopUpHistory(
+          data.map((t) => ({
+            id: t.topup_id,
+            date: new Date(t.created_at).toLocaleDateString(),
+            description: t.method,
+            amount: `₱ ${Number(t.amount).toFixed(2)}`,
+          }))
+        );
+      }
+    };
+
+    loadTopUps();
+  }, []);
+
+  const handleTopup = () => {
     router.replace("/(usertabs)/topup");
-  }
+  };
 
-  const handleTrip = async () => {
+  const handleTrip = () => {
     router.replace("/(usertabs)/trips");
-  }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.balanceCard}>
         <View>
           <Text style={styles.balanceLabel}>RFID BALANCE</Text>
-          <Text style={styles.balanceAmount}>₱ 100.00</Text>
+          <Text style={styles.balanceAmount}>₱ {balance.toFixed(2)}</Text>
         </View>
         <TouchableOpacity style={styles.topUpButton} onPress={() => router.push("/users/topupscreen")}>
           <Ionicons name="add" size={20} color="#5C2928" />
@@ -52,10 +89,7 @@ export default function HomeScreen() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={[
-          styles.scrollContainer,
-          { paddingBottom: insets.bottom + 70 }, 
-        ]}
+        contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + 70 }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Top-Up History */}
@@ -67,25 +101,29 @@ export default function HomeScreen() {
             </TouchableOpacity>
           </View>
           <View style={styles.card}>
-            {topUpHistory.map((item) => (
-              <View key={item.id} style={styles.historyRow}>
-                <Text style={styles.historyDate}>{item.date}</Text>
-                <View style={styles.historyBottomRow}>
-                  <Text style={styles.historyDesc}>{item.description}</Text>
-                  <Text style={styles.topupHistoryAmount}>{item.amount}</Text>
+            {topUpHistory.length > 0 ? (
+              topUpHistory.map((item) => (
+                <View key={item.id} style={styles.historyRow}>
+                  <Text style={styles.historyDate}>{item.date}</Text>
+                  <View style={styles.historyBottomRow}>
+                    <Text style={styles.historyDesc}>{item.description}</Text>
+                    <Text style={styles.topupHistoryAmount}>{item.amount}</Text>
+                  </View>
                 </View>
-              </View>
-            ))}
+              ))
+            ) : (
+              <Text style={{ textAlign: "center", color: "#555" }}>No top-up history yet</Text>
+            )}
           </View>
         </View>
 
-        {/* Trip History */}
+        {/* Trip History (still hardcoded) */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.tripTitle}>TRIP HISTORY</Text>
             <TouchableOpacity onPress={handleTrip}>
               <Text style={styles.tripSeeAll}>SEE ALL</Text>
-            </TouchableOpacity>  
+            </TouchableOpacity>
           </View>
           <View style={styles.card}>
             {tripHistory.map((item) => (
@@ -105,10 +143,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { 
-    flex: 1, 
-    backgroundColor: "#F2F4F8" 
-  },
+  container: { flex: 1, backgroundColor: "#F2F4F8" },
   balanceCard: {
     backgroundColor: "#5C2928",
     padding: 20,
@@ -118,15 +153,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     margin: 16,
   },
-  balanceLabel: { 
-    color: "white", 
-    fontSize: 14 
-  },
-  balanceAmount: { 
-    color: "white", 
-    fontSize: 28, 
-    fontWeight: "bold" 
-  },
+  balanceLabel: { color: "white", fontSize: 14 },
+  balanceAmount: { color: "white", fontSize: 28, fontWeight: "bold" },
   topUpButton: {
     backgroundColor: "white",
     paddingHorizontal: 30,
@@ -135,47 +163,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
-  topUpText: { 
-    color: "#5C2928", 
-    fontWeight: "bold", 
-    marginLeft: 5 
-  },
-  scrollArea: {
-    flex: 1,
-  },
-  scrollContainer: { 
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-  },
-  section: {
-    marginTop: 0,
-  },
+  topUpText: { color: "#5C2928", fontWeight: "bold", marginLeft: 5 },
+  scrollArea: { flex: 1 },
+  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
+  section: { marginTop: 0 },
   sectionHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     marginBottom: 10,
   },
-  topUpTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-  },
-  tripTitle: {
-    fontSize: 16,
-    fontWeight: "bold",
-    marginTop: 20,
-  },
-  topUpSeeAll: {
-    color: "#5C2928",
-    fontWeight: "bold",
-    fontSize: 16,
-  },
-  tripSeeAll: {
-    color: "#5C2928",
-    fontWeight: "bold",
-    fontSize: 16,
-    marginTop: 20,
-  },
+  topUpTitle: { fontSize: 16, fontWeight: "bold" },
+  tripTitle: { fontSize: 16, fontWeight: "bold", marginTop: 20 },
+  topUpSeeAll: { color: "#5C2928", fontWeight: "bold", fontSize: 16 },
+  tripSeeAll: { color: "#5C2928", fontWeight: "bold", fontSize: 16, marginTop: 20 },
   card: {
     backgroundColor: "#fff",
     borderRadius: 10,
@@ -184,34 +185,10 @@ const styles = StyleSheet.create({
     shadowRadius: 0.3,
     elevation: 8,
   },
-  historyRow: {
-    marginBottom: 12,
-  },
-  historyBottomRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-end",
-  },
-  historyDate: {
-    fontSize: 12,
-    color: "#555",
-    marginBottom: 2,
-  },
-  historyDesc: {
-    fontSize: 16,
-    fontWeight: "bold",
-    flex: 1,
-  },
-  tripHistoryAmount: {
-    fontWeight: "bold",
-    fontSize: 16,
-    marginLeft: 8,
-    color: "#FF0000",
-  },
-  topupHistoryAmount: {
-    fontWeight: "bold",
-    fontSize: 16,
-    marginLeft: 8,
-    color: "#008000",
-  },
+  historyRow: { marginBottom: 12 },
+  historyBottomRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
+  historyDate: { fontSize: 12, color: "#555", marginBottom: 2 },
+  historyDesc: { fontSize: 16, fontWeight: "bold", flex: 1 },
+  tripHistoryAmount: { fontWeight: "bold", fontSize: 16, marginLeft: 8, color: "#FF0000" },
+  topupHistoryAmount: { fontWeight: "bold", fontSize: 16, marginLeft: 8, color: "#008000" },
 });
