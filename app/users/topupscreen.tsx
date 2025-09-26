@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -9,9 +9,12 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import { supabase } from "@/supabase/supabaseClient";
+import * as Linking from "expo-linking";
+
 
 export default function TopUpScreen() {
-  const [balance, setBalance] = useState(100.0);
+  const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
@@ -22,19 +25,53 @@ export default function TopUpScreen() {
     setAmount(value.toString());
   };
 
-  const handlePay = () => {
-    if (!amount) {
-      alert("Please enter or select an amount.");
-      return;
-    }
-    if (!selectedMethod) {
-      alert("Please select a payment method.");
-      return;
-    }
+  useEffect(() => {
+    const loadBalance = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      const { data, error } = await supabase
+        .from("commuters")
+        .select("balance")
+        .eq("commuter_id", user.id)
+        .single();
+      if (!error) setBalance(data.balance);
+    };
+    loadBalance();
+  }, []);  
 
-    const newBalance = balance + parseFloat(amount);
-    setBalance(newBalance); // now setBalance is used
-    alert(`Top-up successful! New balance: ₱${newBalance.toFixed(2)}`);
+  const handlePay = async () => {
+    if (!amount || !selectedMethod) {
+      alert("Please enter an amount and select a payment method.");
+      return;
+    }
+  
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+  
+      const res = await fetch(
+        "https://ukbwksiqzueclsvsqfiu.supabase.co/functions/v1/create-checkout",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            amount: parseFloat(amount),
+            method: selectedMethod,
+            commuter_id: user?.id,
+          }),
+        }
+      );
+  
+      const data = await res.json();
+      if (data.checkout_url) {
+        Linking.openURL(data.checkout_url);
+      } else {
+        console.log("Check out log: ", data)
+        alert("Failed to create checkout");
+      }
+    } catch (err) {
+      console.error(err);
+      alert("Error processing payment");
+    }
   };
 
   return (
