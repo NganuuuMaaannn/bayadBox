@@ -11,13 +11,14 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/supabase/supabaseClient";
 import * as Linking from "expo-linking";
-
+import { useRouter } from "expo-router";
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  const router = useRouter();
 
   const quickAmounts = [50, 100, 200, 500];
 
@@ -27,7 +28,9 @@ export default function TopUpScreen() {
 
   useEffect(() => {
     const loadBalance = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user) return;
       const { data, error } = await supabase
         .from("commuters")
@@ -37,17 +40,19 @@ export default function TopUpScreen() {
       if (!error) setBalance(data.balance);
     };
     loadBalance();
-  }, []);  
+  }, []);
 
   const handlePay = async () => {
     if (!amount || !selectedMethod) {
       alert("Please enter an amount and select a payment method.");
       return;
     }
-  
+
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-  
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
       const res = await fetch(
         "https://ukbwksiqzueclsvsqfiu.supabase.co/functions/v1/create-checkout",
         {
@@ -60,12 +65,12 @@ export default function TopUpScreen() {
           }),
         }
       );
-  
+
       const data = await res.json();
       if (data.checkout_url) {
         Linking.openURL(data.checkout_url);
       } else {
-        console.log("Check out log: ", data)
+        console.log("Check out log: ", data);
         alert("Failed to create checkout");
       }
     } catch (err) {
@@ -78,15 +83,18 @@ export default function TopUpScreen() {
     <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
       {/* Header */}
       <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <Ionicons name="arrow-back" size={24} color="white" />
+        </TouchableOpacity>
         <Text style={styles.headerText}>Load RFID Balance</Text>
         <Ionicons style={styles.titleIcon} name="card" />
       </View>
 
+      {/* Main Content */}
       <View style={styles.container}>
         {/* Current Balance */}
         <Text style={styles.label}>Current RFID Balance</Text>
         <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
-        
 
         {/* Enter Top-Up Amount */}
         <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
@@ -143,135 +151,134 @@ export default function TopUpScreen() {
 }
 
 const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: "#F2F4F8",
-    },
-    header: {
-      backgroundColor: "#5C2928",
-      padding: 20,
-      borderRadius: 10,
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      margin: 16,
-    },
-    headerText: {
-        color: "#fff",
-        fontSize: 18,
-        fontWeight: "bold",
-    },
-    container: {
-        flex: 1,
-        padding: 20,
-    },
-    label: {
-        fontSize: 14,
-        fontWeight: "bold",
-        marginBottom: 5,
-        color: "#333",
-    },
-    titleIcon: { 
-      color: "white", 
-      fontSize: 28,
-      flexDirection: "row",
-    },
-    balance: {
-        fontSize: 34,
-        fontWeight: "bold",
-        color: "#000",
-    },
-    input: {
-        width: "100%",
-        height: 50,
-        backgroundColor: "#fff",
-        borderRadius: 8,
-        paddingHorizontal: 15,
-        marginBottom: 15,
-        borderWidth: 1,
-        borderColor: "#ccc",
-    },
-    quickButtonsContainer: {
-        flexDirection: "row",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
-    },
-    quickButton: {
-        width: "24%",
-        backgroundColor: "#fff",
-        borderWidth: 1,
-        borderColor: "#ccc",
-        borderRadius: 8,
-        paddingVertical: 12,
-        marginBottom: 10,
-        alignItems: "center",
-    },
-    quickButtonText: {
-        fontWeight: "bold",
-        fontSize: 16,
-    },
-    paymentMethod: {
-        flexDirection: "row",
-        alignItems: "center",
-        backgroundColor: "#fff",
-        borderRadius: 8,
-        padding: 15,
-        marginTop: 10,
-        borderWidth: 1,
-        borderColor: "#ccc",
-    },
-    paymentMethodSelected: {
-      borderColor: "#0d6efd",
-    },
-
-    gcashLogo: {
-        width: 30,
-        height: 30,
-        resizeMode: "contain",
-        marginRight: 10,
-    },
-    radioCircle: {
-      height: 20,
-      width: 20,
-      borderRadius: 10,
-      borderWidth: 2,
-      borderColor: "#007CFF",
-      alignItems: "center",
-      justifyContent: "center",
-      marginRight: 10,
-    },
-
-    radioCheck: {
-      width: 10,
-      height: 10,
-      borderRadius: 5,
-      backgroundColor: "#007CFF",
-    },
-    paymentText: {
-        fontSize: 16,
-        fontWeight: "600",
-    },
-    divider: {
-        height: 1,
-        backgroundColor: "#ccc",
-        marginVertical: 20,
-    },
-    payButton: {
-        backgroundColor: "#5C2928",
-        paddingVertical: 16,
-        borderRadius: 8,
-        alignItems: "center",
-        width: "100%",
-        marginTop: 10,
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
-    },
-    payButtonText: {
-        color: "#fff",
-        fontSize: 16,
-        fontWeight: "600",
-    },
+  safeArea: {
+    flex: 1,
+    backgroundColor: "#F2F4F8",
+  },
+  header: {
+    backgroundColor: "#5C2928",
+    padding: 20,
+    borderRadius: 10,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    margin: 16,
+  },
+  backButton: {
+    marginRight: 10,
+  },
+  headerText: {
+    color: "#fff",
+    fontSize: 18,
+    fontWeight: "bold",
+    flex: 1,
+    textAlign: "center", // ✅ keeps title centered
+  },
+  titleIcon: {
+    color: "white",
+    fontSize: 28,
+  },
+  container: {
+    flex: 1,
+    padding: 20,
+  },
+  label: {
+    fontSize: 14,
+    fontWeight: "bold",
+    marginBottom: 5,
+    color: "#333",
+  },
+  balance: {
+    fontSize: 34,
+    fontWeight: "bold",
+    color: "#000",
+  },
+  input: {
+    width: "100%",
+    height: 50,
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    paddingHorizontal: 15,
+    marginBottom: 15,
+    borderWidth: 1,
+    borderColor: "#ccc",
+  },
+  quickButtonsContainer: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+  },
+  quickButton: {
+    width: "24%",
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    paddingVertical: 12,
+    marginBottom: 10,
+    alignItems: "center",
+  },
+  quickButtonText: {
+    fontWeight: "bold",
+    fontSize: 16,
+  },
+  paymentMethod: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    padding: 15,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: "#ccc",
+  },
+  gcashLogo: {
+    width: 30,
+    height: 30,
+    resizeMode: "contain",
+    marginRight: 10,
+  },
+  radioCircle: {
+    height: 20,
+    width: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#007CFF",
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+  radioCheck: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: "#007CFF",
+  },
+  paymentText: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  divider: {
+    height: 1,
+    backgroundColor: "#ccc",
+    marginVertical: 20,
+  },
+  payButton: {
+    backgroundColor: "#5C2928",
+    paddingVertical: 16,
+    borderRadius: 8,
+    alignItems: "center",
+    width: "100%",
+    marginTop: 10,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  payButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+  },
 });
