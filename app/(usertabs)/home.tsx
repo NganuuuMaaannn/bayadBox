@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
@@ -25,46 +26,50 @@ export default function HomeScreen() {
   const [topUpHistory, setTopUpHistory] = useState<HistoryItem[]>([]);
   const [balance, setBalance] = useState<number>(0);
 
+  const loadTopUps = async () => {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+
+    const { data: commuter, error: commuterError } = await supabase
+      .from("commuters")
+      .select("balance")
+      .eq("commuter_id", user.id)
+      .single();
+
+    if (!commuterError && commuter) {
+      setBalance(commuter.balance);
+    }
+
+    const { data, error } = await supabase
+      .from("topup_transactions")
+      .select("topup_id, created_at, method, amount")
+      .eq("commuter_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5);
+
+    if (error) {
+      console.error("Error loading top-ups:", error);
+    } else if (data) {
+      setTopUpHistory(
+        data.map((t) => ({
+          id: t.topup_id,
+          date: new Date(t.created_at).toLocaleDateString(),
+          description: t.method,
+          amount: `₱ ${Number(t.amount).toFixed(2)}`,
+        }))
+      );
+    }
+  };
+
   useEffect(() => {
-    const loadTopUps = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      // ✅ Load commuter balance
-      const { data: commuter, error: commuterError } = await supabase
-        .from("commuters")
-        .select("balance")
-        .eq("commuter_id", user.id)
-        .single();
-
-      if (!commuterError && commuter) {
-        setBalance(commuter.balance);
-      }
-
-      // ✅ Load recent top-up transactions
-      const { data, error } = await supabase
-        .from("topup_transactions")
-        .select("topup_id, created_at, method, amount")
-        .eq("commuter_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(5);
-
-      if (error) {
-        console.error("❌ Error loading top-ups:", error);
-      } else if (data) {
-        setTopUpHistory(
-          data.map((t) => ({
-            id: t.topup_id,
-            date: new Date(t.created_at).toLocaleDateString(),
-            description: t.method,
-            amount: `₱ ${Number(t.amount).toFixed(2)}`,
-          }))
-        );
-      }
-    };
-
     loadTopUps();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadTopUps();
+    }, [loadTopUps])
+  );
 
   const handleTopup = () => {
     router.replace("/(usertabs)/topup");
@@ -106,7 +111,7 @@ export default function HomeScreen() {
                 <View key={item.id} style={styles.historyRow}>
                   <Text style={styles.historyDate}>{item.date}</Text>
                   <View style={styles.historyBottomRow}>
-                    <Text style={styles.historyDesc}>{item.description}</Text>
+                    <Text style={styles.historyDesc}>{item.description.toUpperCase()}</Text>
                     <Text style={styles.topupHistoryAmount}>{item.amount}</Text>
                   </View>
                 </View>
