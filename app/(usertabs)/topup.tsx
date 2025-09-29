@@ -126,7 +126,7 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 10,
     fontWeight: "bold",
-    marginTop: 5,
+    marginTop: 10,
   },
   titleIcon: {
     color: "white",
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   section: {
-    marginTop: 10,
+    marginTop: 5,
   },
   historyCard: {
     backgroundColor: "#fff",
@@ -158,7 +158,6 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#000",
     marginBottom: 6,
-    marginTop: 12,
   },
   historyBottomRow: {
     flexDirection: "row",

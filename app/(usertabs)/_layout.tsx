@@ -72,7 +72,6 @@ export default function TabsLayout() {
           tabBarActiveTintColor: "#5C2018",
           tabBarInactiveTintColor: "gray",
 
-          // 👇 plug in our custom button
           tabBarButton: (props) => <NoEffectTabBarButton {...props} />,
         }}
       >
@@ -115,7 +114,7 @@ export default function TabsLayout() {
               </View>
             ),
             tabBarLabel: ({ focused }) => (
-              <Text style={{ color: focused ? "#5C2018" : "gray", fontSize: 12 }}>
+              <Text style={{ color: focused ? "#5C2018" : "gray", fontSize: 12, marginTop: 5 }}>
                 QR
               </Text>
             ),

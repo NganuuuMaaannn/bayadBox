@@ -1,23 +1,24 @@
-import React, { useState, useEffect } from "react";
+import { supabase } from "@/supabase/supabaseClient";
+import { Ionicons } from "@expo/vector-icons";
+import * as Linking from "expo-linking";
+import { useRouter } from "expo-router";
+import React, { useEffect, useState } from "react";
 import {
-  View,
+  Image,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Image,
+  View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { supabase } from "@/supabase/supabaseClient";
-import * as Linking from "expo-linking";
-import { useRouter } from "expo-router";
+import AnimatedErrorModal from "../../components/AnimatedErrorModal";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
-  const insets = useSafeAreaInsets();
+  const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
   const router = useRouter();
 
   const quickAmounts = [50, 100, 200, 500];
@@ -44,7 +45,7 @@ export default function TopUpScreen() {
 
   const handlePay = async () => {
     if (!amount || !selectedMethod) {
-      alert("Please enter an amount and select a payment method.");
+      setErrorModal({ visible: true, message: "Please enter an amount and select a payment method." });
       return;
     }
 
@@ -71,16 +72,21 @@ export default function TopUpScreen() {
         Linking.openURL(data.checkout_url);
       } else {
         console.log("Check out log: ", data);
-        alert("Failed to create checkout");
+        setErrorModal({ visible: true, message: "Failed to create checkout" });
       }
     } catch (err) {
       console.error(err);
-      alert("Error processing payment");
+      setErrorModal({ visible: true, message: "Error processing payment" });
     }
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
+    <SafeAreaView style={styles.safeArea}>
+      <AnimatedErrorModal
+        visible={errorModal.visible}
+        message={errorModal.message}
+        onClose={() => setErrorModal({ visible: false, message: "" })}
+      />
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
@@ -91,60 +97,62 @@ export default function TopUpScreen() {
       </View>
 
       {/* Main Content */}
-      <View style={styles.container}>
-        {/* Current Balance */}
-        <Text style={styles.label}>Current RFID Balance</Text>
-        <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
+      <View style={{ flex: 1 }}>
+        <View style={styles.container}>
+          {/* Current Balance */}
+          <Text style={styles.label}>Current RFID Balance</Text>
+          <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
 
-        {/* Enter Top-Up Amount */}
-        <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter amount here"
-          placeholderTextColor="#888"
-          keyboardType="numeric"
-          value={amount}
-          onChangeText={setAmount}
-        />
-
-        {/* Quick Select Amounts */}
-        <View style={styles.quickButtonsContainer}>
-          {quickAmounts.map((val) => (
-            <TouchableOpacity
-              key={val}
-              style={styles.quickButton}
-              onPress={() => handleQuickSelect(val)}
-            >
-              <Text style={styles.quickButtonText}>₱{val}.00</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Payment Method */}
-        <Text style={[styles.label, { marginTop: 20 }]}>PAYMENT METHOD</Text>
-        <TouchableOpacity
-          style={styles.paymentMethod}
-          onPress={() =>
-            setSelectedMethod(selectedMethod === "gcash" ? null : "gcash")
-          }
-        >
-          <View style={styles.radioCircle}>
-            {selectedMethod === "gcash" && <View style={styles.radioCheck} />}
-          </View>
-          <Image
-            source={require("@/assets/images/gcash.png")}
-            style={styles.gcashLogo}
+          {/* Enter Top-Up Amount */}
+          <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Enter amount here"
+            placeholderTextColor="#888"
+            keyboardType="numeric"
+            value={amount}
+            onChangeText={setAmount}
           />
-          <Text style={styles.paymentText}>GCash</Text>
-        </TouchableOpacity>
 
-        {/* Divider */}
-        <View style={styles.divider} />
+          {/* Quick Select Amounts */}
+          <View style={styles.quickButtonsContainer}>
+            {quickAmounts.map((val) => (
+              <TouchableOpacity
+                key={val}
+                style={styles.quickButton}
+                onPress={() => handleQuickSelect(val)}
+              >
+                <Text style={styles.quickButtonText}>₱{val}.00</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
 
-        {/* Pay Button */}
-        <TouchableOpacity style={styles.payButton} onPress={handlePay}>
-          <Text style={styles.payButtonText}>Pay with GCash</Text>
-        </TouchableOpacity>
+          {/* Payment Method */}
+          <Text style={[styles.label, { marginTop: 20 }]}>PAYMENT METHOD</Text>
+          <TouchableOpacity
+            style={styles.paymentMethod}
+            onPress={() =>
+              setSelectedMethod(selectedMethod === "gcash" ? null : "gcash")
+            }
+          >
+            <View style={styles.radioCircle}>
+              {selectedMethod === "gcash" && <View style={styles.radioCheck} />}
+            </View>
+            <Image
+              source={require("@/assets/images/gcash.png")}
+              style={styles.gcashLogo}
+            />
+            <Text style={styles.paymentText}>GCash</Text>
+          </TouchableOpacity>
+
+        </View>
+        {/* Pay Button fixed at bottom */}
+        <View style={styles.payButtonContainer} pointerEvents="box-none">
+          <View style={styles.divider} />
+          <TouchableOpacity style={styles.payButton} onPress={handlePay}>
+            <Text style={styles.payButtonText}>Pay Now</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -172,7 +180,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     flex: 1,
-    textAlign: "center", // ✅ keeps title centered
+    textAlign: "center",
   },
   titleIcon: {
     color: "white",
@@ -263,13 +271,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#ccc",
     marginVertical: 20,
   },
+  payButtonContainer: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    width: "100%",
+    padding: 20,
+    backgroundColor: "#F2F4F8",
+    zIndex: 10,
+  },
   payButton: {
     backgroundColor: "#5C2928",
     paddingVertical: 16,
     borderRadius: 8,
     alignItems: "center",
     width: "100%",
-    marginTop: 10,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,

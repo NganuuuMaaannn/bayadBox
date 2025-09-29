@@ -1,23 +1,24 @@
+import { supabase } from "@/supabase/supabaseClient";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  Alert,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import * as SecureStore from "expo-secure-store";
-import { supabase } from "@/supabase/supabaseClient";
 
 export default function TripHistoryScreen() {
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [logoutModal, setLogoutModal] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -54,40 +55,57 @@ export default function TripHistoryScreen() {
   }, []);
 
   const handleLogout = async () => {
-    Alert.alert(
-      "Confirm Logout",
-      "Are you sure you want to log out?",
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Logout",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const { error } = await supabase.auth.signOut();
-              if (error) throw error;
-  
-              await SecureStore.deleteItemAsync("access_token");
-              await SecureStore.deleteItemAsync("refresh_token");
-              await SecureStore.deleteItemAsync("pin");
-  
-              router.replace("/SplashScreen");
-            } catch (err) {
-              console.error("Logout error:", err);
-              Alert.alert("Error", "Could not log out. Please try again.");
-            }
-          },
-        },
-      ],
-      { cancelable: true }
-    );
+    setLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      await SecureStore.deleteItemAsync("access_token");
+      await SecureStore.deleteItemAsync("refresh_token");
+      await SecureStore.deleteItemAsync("pin");
+      setLogoutModal(false);
+      router.replace("/SplashScreen");
+    } catch (err) {
+      console.error("Logout error:", err);
+      setLogoutModal(false);
+      // Optionally show error modal here
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Logout Confirmation Modal */}
+      <Modal
+        visible={logoutModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLogoutModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.logoutModal}>
+            <Text style={styles.logoutModalTitle}>Confirm Logout</Text>
+            <Text style={styles.logoutModalText}>
+              Are you sure you want to log out?
+            </Text>
+            <View style={styles.logoutModalActions}>
+              <TouchableOpacity
+                style={styles.logoutCancelButton}
+                onPress={() => setLogoutModal(false)}
+              >
+                <Text style={styles.logoutCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.logoutButton}
+                onPress={confirmLogout}
+              >
+                <Text style={styles.logoutButtonText}>Logout</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       {/* HEADER CARD */}
       <View style={styles.headerCard}>
         <Image
@@ -180,6 +198,57 @@ export default function TripHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  logoutModal: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 24,
+    width: 320,
+    alignItems: "center",
+  },
+  logoutModalTitle: {
+    fontSize: 24,
+    fontWeight: "bold",
+    marginBottom: 12,
+  },
+  logoutModalText: {
+    fontSize: 18,
+    color: "#444",
+    marginBottom: 34,
+    textAlign: "center",
+  },
+  logoutModalActions: {
+    flexDirection: "row",
+    gap: 5,
+  },
+  logoutCancelButton: {
+    backgroundColor: "#1f2937",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    marginRight: 8,
+  },
+  logoutCancelText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 18,
+  },
+  logoutButton: {
+    backgroundColor: "#5C2928",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+  },
+  logoutButtonText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 18,
+  },
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerCard: {
     backgroundColor: "#5C2928",

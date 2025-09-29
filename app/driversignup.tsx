@@ -1,7 +1,7 @@
 // screens/DriverSignup.tsx
 import * as ImagePicker from "expo-image-picker";
-import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import React, { useState } from "react";
 import {
   Alert,
@@ -14,6 +14,8 @@ import {
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import AnimatedErrorModal from "../components/AnimatedErrorModal";
+import AnimatedSuccessModal from "../components/AnimatedSuccessModal";
 import { supabase } from "../supabase/supabaseClient";
 import postLoginSetup from "./utils/postLoginSetup";
 
@@ -26,6 +28,8 @@ export default function DriverSignup() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
+  const [successModal, setSuccessModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
 
   const router = useRouter();
 
@@ -36,6 +40,7 @@ export default function DriverSignup() {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
       Alert.alert("Permission Required", "You need to allow access to photos.");
+      setErrorModal({ visible: true, message: "Permission Required, You need to allow access to photos." });
       return;
     }
 
@@ -53,26 +58,31 @@ export default function DriverSignup() {
 
   const handleSignUp = async () => {
     if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      Alert.alert("Error", "All fields are required.");
+      // Alert.alert("Error", "All fields are required.");
+      setErrorModal({ visible: true, message: "All fields are required." });
       return;
     }
     if (password.length < 8) {
-      Alert.alert("Error", "Password must be at least 8 characters long.");
+      // Alert.alert("Error", "Password must be at least 8 characters long.");
+      setErrorModal({ visible: true, message: "Password must be at least 8 characters long." });
       return;
     }
     if (password !== confirmPassword) {
-      Alert.alert("Error", "Passwords do not match.");
+      // Alert.alert("Error", "Passwords do not match.");
+      setErrorModal({ visible: true, message: "Passwords do not match." });
       return;
     }
     if (!plateRegex.test(plateNumber.toUpperCase())) {
-      Alert.alert(
-        "Invalid Plate Number",
-        "Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC."
-      );
+      // Alert.alert(
+      //   "Invalid Plate Number",
+      //   "Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC."
+      // );
+      setErrorModal({ visible: true, message: "Invalid Plate Number, Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC." });
       return;
     }
     if (!plateImage) {
-      Alert.alert("Error", "Please upload an image of your plate number.");
+      // Alert.alert("Error", "Please upload an image of your plate number.");
+      setErrorModal({ visible: true, message: "Please upload an image of your plate number." });
       return;
     }
 
@@ -104,18 +114,31 @@ export default function DriverSignup() {
         const profile = { firstName, lastName, email, plateNumber, plateImage };
         await postLoginSetup(loginData.user.id, profile);
       }
-
-      Alert.alert("Welcome!", "Driver account created and logged in automatically.");
-      router.replace("/(drivertabs)/driverhome");
+      
+      setSuccessModal({ visible: true, message: "Welcome!, Driver account created and logged in automatically." });
     } catch (error) {
       console.error("Driver signup error:", error);
-      Alert.alert("Error", error instanceof Error ? error.message : String(error));
+      // Alert.alert("Error", error instanceof Error ? error.message : String(error));
+      setErrorModal({ visible: true, message: error instanceof Error ? error.message : String(error) });
     }
   };
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>
+        <AnimatedErrorModal
+          visible={errorModal.visible}
+          message={errorModal.message}
+          onClose={() => setErrorModal({ visible: false, message: "" })}
+        />
+        <AnimatedSuccessModal
+          visible={successModal.visible}
+          message={successModal.message}
+          onClose={() => {
+            setSuccessModal({ visible: false, message: "" });
+            router.replace("/(drivertabs)/driverhome");
+          }}
+        />
         <KeyboardAwareScrollView
           contentContainerStyle={[styles.container, { flexGrow: 1 }]}
           enableOnAndroid
@@ -162,7 +185,14 @@ export default function DriverSignup() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Text>{showPassword ? "🙈" : "👁"}</Text>
+              <Image
+                source={
+                  showPassword
+                    ? require("@/assets/images/eye-closed.png")
+                    : require("@/assets/images/eye-open.png")
+                }
+                style={styles.eyeIcon}
+              />
             </TouchableOpacity>
           </View>
 
@@ -179,7 +209,14 @@ export default function DriverSignup() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Text>{showPassword ? "🙈" : "👁"}</Text>
+              <Image
+                source={
+                  showPassword
+                    ? require("@/assets/images/eye-closed.png")
+                    : require("@/assets/images/eye-open.png")
+                }
+                style={styles.eyeIcon}
+              />
             </TouchableOpacity>
           </View>
 
@@ -259,4 +296,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   signUpText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  eyeIcon: {
+    width: 20,
+    height: 10,
+    tintColor: "#888",
+  },
 });

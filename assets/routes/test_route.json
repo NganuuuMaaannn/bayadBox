@@ -1,0 +1,258 @@
+{
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "LineString",
+                "coordinates": [
+                    [
+                        125.56963,
+                        7.05194,
+                        0
+                    ],
+                    [
+                        125.56962,
+                        7.05192,
+                        0
+                    ],
+                    [
+                        125.56951,
+                        7.05184,
+                        0
+                    ],
+                    [
+                        125.56944,
+                        7.05179,
+                        0
+                    ],
+                    [
+                        125.56943,
+                        7.05184,
+                        0
+                    ],
+                    [
+                        125.56938,
+                        7.05191,
+                        0
+                    ],
+                    [
+                        125.56934,
+                        7.05196,
+                        0
+                    ],
+                    [
+                        125.56929,
+                        7.05203,
+                        0
+                    ],
+                    [
+                        125.56926,
+                        7.05208,
+                        0
+                    ],
+                    [
+                        125.56922,
+                        7.05212,
+                        0
+                    ],
+                    [
+                        125.56904,
+                        7.05234,
+                        0
+                    ],
+                    [
+                        125.56899,
+                        7.05241,
+                        0
+                    ],
+                    [
+                        125.56893,
+                        7.05247,
+                        0
+                    ],
+                    [
+                        125.56889,
+                        7.05251,
+                        0
+                    ],
+                    [
+                        125.5688,
+                        7.05257,
+                        0
+                    ],
+                    [
+                        125.56876,
+                        7.05249,
+                        0
+                    ],
+                    [
+                        125.56864,
+                        7.05221,
+                        0
+                    ],
+                    [
+                        125.5685,
+                        7.05193,
+                        0
+                    ],
+                    [
+                        125.56859,
+                        7.05189,
+                        0
+                    ],
+                    [
+                        125.56863,
+                        7.05186,
+                        0
+                    ],
+                    [
+                        125.56867,
+                        7.05183,
+                        0
+                    ],
+                    [
+                        125.56876,
+                        7.05174,
+                        0
+                    ],
+                    [
+                        125.5688,
+                        7.05169,
+                        0
+                    ],
+                    [
+                        125.56886,
+                        7.05159,
+                        0
+                    ],
+                    [
+                        125.56906,
+                        7.05182,
+                        0
+                    ],
+                    [
+                        125.56917,
+                        7.05191,
+                        0
+                    ],
+                    [
+                        125.56929,
+                        7.05203,
+                        0
+                    ],
+                    [
+                        125.56934,
+                        7.05196,
+                        0
+                    ],
+                    [
+                        125.56938,
+                        7.05191,
+                        0
+                    ],
+                    [
+                        125.56943,
+                        7.05184,
+                        0
+                    ],
+                    [
+                        125.56944,
+                        7.05179,
+                        0
+                    ],
+                    [
+                        125.56951,
+                        7.05184,
+                        0
+                    ],
+                    [
+                        125.56962,
+                        7.05192,
+                        0
+                    ],
+                    [
+                        125.56963,
+                        7.05194,
+                        0
+                    ]
+                ]
+            },
+            "properties": {
+                "name": "test_route",
+                "styleUrl": "#line-1267FF-5000-nodesc",
+                "styleHash": "4b899179",
+                "styleMapHash": {
+                    "normal": "#line-1267FF-5000-nodesc-normal",
+                    "highlight": "#line-1267FF-5000-nodesc-highlight"
+                },
+                "stroke": "#1267ff",
+                "stroke-opacity": 1,
+                "stroke-width": 5
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    125.5696322,
+                    7.0519402,
+                    0
+                ]
+            },
+            "properties": {
+                "name": "3H29+MR4, Talomo, Davao City, Davao del Sur, Philippines",
+                "styleUrl": "#icon-1899-DB4436-nodesc",
+                "styleHash": "39590fa4",
+                "styleMapHash": {
+                    "normal": "#icon-1899-DB4436-nodesc-normal",
+                    "highlight": "#icon-1899-DB4436-nodesc-highlight"
+                },
+                "icon": "https://www.gstatic.com/mapspro/images/stock/503-wht-blank_maps.png"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    125.5687606,
+                    7.0524855,
+                    0
+                ]
+            },
+            "properties": {
+                "name": "3H39+29Q, Talomo, Davao City, Davao del Sur, Philippines",
+                "styleUrl": "#icon-1899-DB4436-nodesc",
+                "styleHash": "39590fa4",
+                "styleMapHash": {
+                    "normal": "#icon-1899-DB4436-nodesc-normal",
+                    "highlight": "#icon-1899-DB4436-nodesc-highlight"
+                },
+                "icon": "https://www.gstatic.com/mapspro/images/stock/503-wht-blank_maps.png"
+            }
+        },
+        {
+            "type": "Feature",
+            "geometry": {
+                "type": "Point",
+                "coordinates": [
+                    125.5696322,
+                    7.0519402,
+                    0
+                ]
+            },
+            "properties": {
+                "name": "3H29+MR4, Talomo, Davao City, Davao del Sur, Philippines",
+                "styleUrl": "#icon-1899-DB4436-nodesc",
+                "styleHash": "39590fa4",
+                "styleMapHash": {
+                    "normal": "#icon-1899-DB4436-nodesc-normal",
+                    "highlight": "#icon-1899-DB4436-nodesc-highlight"
+                },
+                "icon": "https://www.gstatic.com/mapspro/images/stock/503-wht-blank_maps.png"
+            }
+        }
+    ]
+}
