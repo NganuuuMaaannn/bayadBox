@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Indangan",
+    "latitude": 7.1435,
+    "longitude": 125.6131
+  },
+  {
+    "name": "Stop 1",
+    "latitude": 7.1450,
+    "longitude": 125.6150
+  },
+  {
+    "name": "Stop 2",
+    "latitude": 7.1470,
+    "longitude": 125.6170
+  },
+  {
+    "name": "San Pedro",
+    "latitude": 7.1500,
+    "longitude": 125.6200
+  }
+]
