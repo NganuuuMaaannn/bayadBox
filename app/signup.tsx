@@ -1,21 +1,22 @@
 // screens/SignUp.tsx
 import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
-import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import React, { useState } from "react";
 import {
-  Alert,
+  ActivityIndicator,
   Image,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  View,
-  ActivityIndicator,
+  View
 } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import AnimatedErrorModal from "../components/AnimatedErrorModal";
+import AnimatedSuccessModal from "../components/AnimatedSuccessModal";
 import { supabase } from "../supabase/supabaseClient";
 import postLoginSetup from "./utils/postLoginSetup";
 
@@ -31,6 +32,8 @@ export default function SignUpScreen() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
+  const [successModal, setSuccessModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
   const router = useRouter();
 
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -38,7 +41,7 @@ export default function SignUpScreen() {
   const pickImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
-      Alert.alert("Permission Required", "You need to allow access to photos.");
+      setErrorModal({ visible: true, message: "Permission Required, You need to allow access to photos." });
       return;
     }
 
@@ -59,23 +62,23 @@ export default function SignUpScreen() {
       if (loading) return;
 
       if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-        Alert.alert("Error", "All fields are required.");
+        setErrorModal({ visible: true, message: "All fields are required." });
         return;
       }
       if (!emailRegex.test(email)) {
-        Alert.alert("Error", "Please enter a valid email address.");
+        setErrorModal({ visible: true, message: "Please enter a valid email address." });
         return;
       }
       if (password.length < 8) {
-        Alert.alert("Error", "Password must be at least 8 characters long.");
+        setErrorModal({ visible: true, message: "Password must be at least 8 characters long." });
         return;
       }
       if (password !== confirmPassword) {
-        Alert.alert("Error", "Passwords do not match.");
+        setErrorModal({ visible: true, message: "Passwords do not match." });
         return;
       }
       if (idType !== "Regular" && !idImage) {
-        Alert.alert("Error", "Please upload an image of your ID.");
+        setErrorModal({ visible: true, message: "Please upload an image of your ID." });
         return;
       }
 
@@ -101,11 +104,10 @@ export default function SignUpScreen() {
       await postLoginSetup(signUpData.user.id, profile);
 
       // 4. Navigate
-      Alert.alert("Welcome!", "Account created and logged in automatically.");
-      router.replace("/setpin");
+      setSuccessModal({ visible: true, message: "Welcome! Account created and logged in automatically." });
     } catch (err) {
-      console.error("signup error:", err);
-      Alert.alert("Sign up error", err instanceof Error ? err.message : "Something went wrong");
+  console.error("signup error:", err);
+  setErrorModal({ visible: true, message: err instanceof Error ? err.message : "Something went wrong" });
     } finally {
       setLoading(false);
     }
@@ -114,6 +116,19 @@ export default function SignUpScreen() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>
+        <AnimatedErrorModal
+          visible={errorModal.visible}
+          message={errorModal.message}
+          onClose={() => setErrorModal({ visible: false, message: "" })}
+        />
+        <AnimatedSuccessModal
+          visible={successModal.visible}
+          message={successModal.message}
+          onClose={() => {
+            setSuccessModal({ visible: false, message: "" });
+            router.replace("/setpin");
+          }}
+        />
         <KeyboardAwareScrollView
           contentContainerStyle={[styles.container, { flexGrow: 1 }]}
           enableOnAndroid
@@ -170,7 +185,14 @@ export default function SignUpScreen() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Text>{showPassword ? "🙈" : "👁"}</Text>
+              <Image
+                source={
+                  showPassword
+                    ? require("@/assets/images/eye-closed.png")
+                    : require("@/assets/images/eye-open.png")
+                  }
+                style={styles.eyeIcon}
+              />
             </TouchableOpacity>
           </View>
 
@@ -188,7 +210,14 @@ export default function SignUpScreen() {
               onPress={() => setShowPassword(!showPassword)}
               style={styles.eyeButton}
             >
-              <Text>{showPassword ? "🙈" : "👁"}</Text>
+              <Image
+                source={
+                  showPassword
+                    ? require("@/assets/images/eye-closed.png")
+                    : require("@/assets/images/eye-open.png")
+                  }
+                style={styles.eyeIcon}
+              />
             </TouchableOpacity>
           </View>
 
@@ -296,4 +325,9 @@ const styles = StyleSheet.create({
   signupContainer: { flexDirection: "row", marginTop: 15, marginBottom: 30 },
   signupText: { color: "#666" },
   signupLink: { color: "#5C2928", fontWeight: "bold" },
+  eyeIcon: {
+    width: 20,
+    height: 10,
+    tintColor: "#888",
+  },
 });
