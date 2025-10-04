@@ -166,7 +166,9 @@ export default function DriverProfile() {
             <Text style={styles.profileName}>No driver data</Text>
           )}
         </View>
-        <Ionicons name="chevron-forward" size={20} color="white" />
+        <TouchableOpacity onPress={() => router.push("/drivers/editdriverscreen")}>
+          <Ionicons name="chevron-forward" size={20} color="white" />
+        </TouchableOpacity>
       </View>
 
       {/* CONTENT */}
@@ -241,15 +243,6 @@ export default function DriverProfile() {
           <Ionicons name="chevron-forward" size={18} color="#5C2928" />
         </TouchableOpacity>
 
-        {/* Terms */}
-        <TouchableOpacity style={styles.card}>
-          <View style={styles.cardRow}>
-            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
-            <Text style={styles.cardText}>Terms and Conditions</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
-        </TouchableOpacity>
-
         {/* PIN */}
         <TouchableOpacity
           style={styles.card}
@@ -260,6 +253,18 @@ export default function DriverProfile() {
             <Text style={styles.cardText}>
               {userData?.pin ? "Update Access PIN" : "Set Access PIN"}
             </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
+        {/* Terms */}
+        <TouchableOpacity 
+          style={styles.card}
+          onPress={() => router.push("/both/termscondition")}
+        >
+          <View style={styles.cardRow}>
+            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>Terms and Conditions</Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color="#5C2928" />
         </TouchableOpacity>

@@ -127,7 +127,7 @@ export default function TripHistoryScreen() {
               <Text style={styles.profileSub}>RFID: {userData.rfid ?? "N/A"}</Text>
               <Text style={styles.profileSub}>{userData.email}</Text>
               <View style={styles.verifyRow}>
-                <Ionicons name="checkmark-circle" size={14} color="white" />
+                <Ionicons name="checkmark-circle" size={14} color="lime" />
                 <Text style={styles.verifiedText}>
                   {userData.id_type !== "Regular"
                     ? `${userData.id_type} Verified`
@@ -139,7 +139,9 @@ export default function TripHistoryScreen() {
             <Text style={styles.profileName}>No user data</Text>
           )}
         </View>
-        <Ionicons name="chevron-forward" size={20} color="white" />
+        <TouchableOpacity onPress={() => router.push("/users/editprofilescreen")}>
+          <Ionicons name="chevron-forward" size={20} color="white" />
+        </TouchableOpacity>
       </View>
 
       {/* CONTENT CARDS */}
@@ -152,22 +154,13 @@ export default function TripHistoryScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Settings */}
-        <TouchableOpacity style={styles.card}>
+        {/* <TouchableOpacity style={styles.card}>
           <View style={styles.cardRow}>
             <Ionicons name="settings-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Settings</Text>
           </View>
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
-        </TouchableOpacity>
-
-        {/* Terms */}
-        <TouchableOpacity style={styles.card}>
-          <View style={styles.cardRow}>
-            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
-            <Text style={styles.cardText}>Terms and Conditions</Text>
-          </View>
-          <Ionicons name="chevron-down" size={18} color="#5C2928" />
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         <TouchableOpacity
           style={styles.card}
@@ -180,6 +173,18 @@ export default function TripHistoryScreen() {
             </Text>
           </View>
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
+        {/* Terms */}
+        <TouchableOpacity 
+          style={styles.card}
+          onPress={() => router.push("/both/termscondition")}
+        >
+          <View style={styles.cardRow}>
+            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>Terms and Conditions</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Divider */}
@@ -268,7 +273,7 @@ const styles = StyleSheet.create({
   profileName: { color: "white", fontSize: 16, fontWeight: "bold" },
   profileSub: { color: "#ccc", fontSize: 12, marginTop: 2 },
   verifyRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  verifiedText: { color: "white", fontSize: 12 },
+  verifiedText: { color: "lime", fontSize: 12, marginLeft: 4 },
   scrollArea: { flex: 1 },
   scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
   card: {
