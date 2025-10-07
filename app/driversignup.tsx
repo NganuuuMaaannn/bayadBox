@@ -146,7 +146,15 @@ export default function DriverSignup() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.headerContainer}>
-            <Text style={styles.title}>Driver Sign Up</Text>
+            <View style={styles.textContainer}>
+              <Text style={styles.title}>Commuter</Text>
+              <Text style={styles.subtitle}>Please Sign up to continue.</Text>
+            </View>
+            <Image
+              source={require("@/assets/images/BayadBoxLogo2.png")}
+              style={styles.logo}
+              resizeMode="contain"
+            />
           </View>
 
           <TextInput
@@ -239,6 +247,13 @@ export default function DriverSignup() {
           <TouchableOpacity style={styles.signUpButton} onPress={handleSignUp}>
             <Text style={styles.signUpText}>Sign Up</Text>
           </TouchableOpacity>
+
+          <View style={styles.signupContainer}>
+            <Text style={styles.signupText}>Already have an account? </Text>
+            <TouchableOpacity onPress={() => router.push("/login")}>
+              <Text style={styles.signupLink}>Login</Text>
+            </TouchableOpacity>
+          </View>
         </KeyboardAwareScrollView>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -248,8 +263,18 @@ export default function DriverSignup() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#F2F4F8" },
   container: { padding: 20, alignItems: "center" },
-  headerContainer: { marginBottom: 20 },
+  headerContainer: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    justifyContent: "space-between",
+    width: "100%",
+    marginBottom: 20,
+    marginTop: 10,
+  },
+  textContainer: { flexShrink: 1 },
+  logo: { width: 80, height: 80, marginLeft: 10 },
   title: { fontSize: 26, fontWeight: "bold" },
+  subtitle: { fontSize: 14, color: "#666", marginTop: 4 },
   input: {
     width: "100%",
     height: 50,
@@ -275,10 +300,10 @@ const styles = StyleSheet.create({
   uploadButton: {
     backgroundColor: "#5C2928",
     paddingVertical: 15,
-    borderRadius: 8,
     width: "100%",
+    borderRadius: 8,
     alignItems: "center",
-    marginBottom: 10,
+    marginTop: 10,
   },
   uploadText: { color: "#fff", fontSize: 16, fontWeight: "600" },
   idPreview: {
@@ -296,6 +321,9 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   signUpText: { color: "#fff", fontSize: 16, fontWeight: "600" },
+  signupContainer: { flexDirection: "row", marginTop: 15, marginBottom: 30 },
+  signupText: { color: "#666" },
+  signupLink: { color: "#5C2928", fontWeight: "bold" },
   eyeIcon: {
     width: 20,
     height: 10,

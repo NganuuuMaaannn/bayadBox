@@ -184,7 +184,7 @@ export default function TripHistoryScreen() {
             <Ionicons name="document-text-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Terms and Conditions</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Divider */}

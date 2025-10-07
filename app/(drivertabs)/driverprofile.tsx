@@ -240,7 +240,7 @@ export default function DriverProfile() {
             <Ionicons name="cash-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Cash Out</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* PIN */}
@@ -254,7 +254,7 @@ export default function DriverProfile() {
               {userData?.pin ? "Update Access PIN" : "Set Access PIN"}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Terms */}
@@ -266,7 +266,7 @@ export default function DriverProfile() {
             <Ionicons name="document-text-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Terms and Conditions</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Divider */}

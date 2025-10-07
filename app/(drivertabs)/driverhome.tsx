@@ -1,6 +1,6 @@
-import { Ionicons, Entypo } from "@expo/vector-icons";
-import React from "react";
+import { Entypo, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import React from "react";
 import {
   ScrollView,
   StyleSheet,
@@ -75,7 +75,7 @@ export default function DriverHome() {
         style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContainer,
-          { paddingBottom: insets.bottom + 70 }, 
+          { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }, 
         ]}
         showsVerticalScrollIndicator={false}
       >
