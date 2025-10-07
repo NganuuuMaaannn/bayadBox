@@ -59,7 +59,7 @@ export default function DriverTapInTapOut() {
         style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContainer,
-          { paddingBottom: insets.bottom + 70 }, 
+          { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) },
         ]}
         showsVerticalScrollIndicator={false}
       >

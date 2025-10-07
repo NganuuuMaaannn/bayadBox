@@ -94,7 +94,7 @@ export default function HomeScreen() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + 70 }]}
+        contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
         showsVerticalScrollIndicator={false}
       >
         {/* Top-Up History */}
