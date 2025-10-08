@@ -8,6 +8,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import indanganRoute from "../../assets/routes/indangan.json";
 import schooltestRoute from "../../assets/routes/school_test.json";
 import testRoute from "../../assets/routes/test_route.json";
+import { useKeepAwake } from "expo-keep-awake";
+
 
 /** 🔹 Haversine distance (km) */
 function haversineDistance(coord1: any, coord2: any) {
@@ -45,6 +47,8 @@ const FloatingButton = ({
 );
 
 export default function DriverMap() {
+  useKeepAwake();
+  
   const { routeKey } = useLocalSearchParams();
   const ROUTES = [
     { label: "Indangan Route", value: "indangan", data: indanganRoute },
