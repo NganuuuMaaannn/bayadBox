@@ -147,7 +147,7 @@ export default function DriverSignup() {
         >
           <View style={styles.headerContainer}>
             <View style={styles.textContainer}>
-              <Text style={styles.title}>Commuter</Text>
+              <Text style={styles.title}>Driver</Text>
               <Text style={styles.subtitle}>Please Sign up to continue.</Text>
             </View>
             <Image
