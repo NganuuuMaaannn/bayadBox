@@ -1,7 +1,7 @@
 // screens/Login.tsx
 import { useRouter, type Href } from "expo-router";
 import React, { useState } from "react";
-import { Image, StyleSheet, Text, View, Alert } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../supabase/supabaseClient";
@@ -10,7 +10,6 @@ import CustomInput from "@/components/CustomInput";
 import PasswordInput from "@/components/PasswordInput";
 import CustomButton from "@/components/CustomButton";
 import ErrorModal from "@/components/ErrorModal";
-
 import * as SecureStore from "expo-secure-store";
 
 export default function LoginScreen() {
@@ -30,34 +29,46 @@ export default function LoginScreen() {
         email,
         password,
       });
+
       if (error) throw error;
 
       const userId = data.user?.id;
+      const userEmail = data.user?.email;
+
       if (data.session) {
         const { access_token, refresh_token } = data.session;
         await SecureStore.setItemAsync("access_token", access_token);
         await SecureStore.setItemAsync("refresh_token", refresh_token);
       }
 
-      if (userId) {
-        // 🔹 Check commuter profile
-        const { data: commuterRow } = await supabase
+      if (userId && userEmail) {
+        /** ✅ Check Commuter Account */
+        const { data: commuterRow, error: commuterError } = await supabase
           .from("commuters")
-          .select("commuter_id")
-          .eq("commuter_id", userId)
+          .select("commuter_id, is_verified")
+          .eq("email", userEmail) // ✅ email instead of commuter_id
           .maybeSingle();
 
+        if (commuterError) throw commuterError;
+
         if (commuterRow) {
-          router.replace("/(usertabs)/home" as Href);
-          return;
+          if (commuterRow.is_verified === false) {
+            router.replace("/users/UserVerification" as Href);
+            return;
+          } else {
+            router.replace("/(usertabs)/home" as Href);
+            return;
+          }
         }
 
-        // 🔹 Check driver profile
-        const { data: driverRow } = await supabase
+        /** ✅ Check Driver Account */
+        const { data: driverRow, error: driverError } = await supabase
           .from("drivers")
           .select("driver_id")
           .eq("driver_id", userId)
           .maybeSingle();
+
+        if (driverError) throw driverError;
 
         if (driverRow) {
           router.replace("/(drivertabs)/driverhome" as Href);
@@ -67,7 +78,7 @@ export default function LoginScreen() {
         throw new Error("No profile found for this user");
       }
     } catch (err) {
-      console.log("signin error:", err);
+      console.log("❌ signin error:", err);
       if (err instanceof Error) {
         if (err.message.includes("Invalid login credentials")) {
           setErrorMessage("Incorrect email or password. Please try again.");
@@ -98,7 +109,7 @@ export default function LoginScreen() {
           />
 
           <Text style={styles.title}>Login</Text>
-          <Text style={styles.subtitle}>Please Sign in to continue.</Text>
+          <Text style={styles.subtitle}>Please sign in to continue.</Text>
 
           <CustomInput placeholder="Email" value={email} onChangeText={setEmail} />
           <PasswordInput value={password} onChangeText={setPassword} />
