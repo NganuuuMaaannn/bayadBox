@@ -10,13 +10,15 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/supabase/supabaseClient";
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
+import { WebView } from "react-native-webview"; 
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null); 
+  const [showWebView, setShowWebView] = useState(false);
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
@@ -26,6 +28,7 @@ export default function TopUpScreen() {
     setAmount(value.toString());
   };
 
+  /** 🧾 Load current balance */
   useEffect(() => {
     const loadBalance = async () => {
       const {
@@ -37,11 +40,12 @@ export default function TopUpScreen() {
         .select("balance")
         .eq("commuter_id", user.id)
         .single();
-      if (!error) setBalance(data.balance);
+      if (!error && data) setBalance(data.balance);
     };
     loadBalance();
   }, []);
 
+  /** 💰 Start PayMongo checkout */
   const handlePay = async () => {
     if (!amount || !selectedMethod) {
       alert("Please enter an amount and select a payment method.");
@@ -67,10 +71,12 @@ export default function TopUpScreen() {
       );
 
       const data = await res.json();
+
       if (data.checkout_url) {
-        Linking.openURL(data.checkout_url);
+        setCheckoutUrl(data.checkout_url);
+        setShowWebView(true);
       } else {
-        console.log("Check out log: ", data);
+        console.log("Check out log:", data);
         alert("Failed to create checkout");
       }
     } catch (err) {
@@ -79,9 +85,61 @@ export default function TopUpScreen() {
     }
   };
 
+  /** 🌐 Detect payment success or failure */
+  const handleNavChange = (event: any) => {
+    const url = event.url;
+    if (url.includes("success")) {
+      console.log("✅ Payment successful!");
+      setShowWebView(false);
+      setCheckoutUrl(null);
+
+      setTimeout(async () => {
+        try {
+          const {
+            data: { user },
+          } = await supabase.auth.getUser();
+          if (!user) return;
+    
+          const { data, error } = await supabase
+            .from("commuters")
+            .select("balance")
+            .eq("commuter_id", user.id)
+            .single();
+    
+          if (!error && data) {
+            setBalance(data.balance);
+            console.log("🔁 Updated balance:", data.balance);
+            alert(`Payment successful! New balance: ₱${data.balance.toFixed(2)}`);
+          }
+        } catch (err) {
+          console.error("❌ Error reloading balance:", err);
+        }
+      }, 2000);
+
+    } else if (url.includes("failed")) {
+      console.log("❌ Payment failed!");
+      setShowWebView(false);
+      setCheckoutUrl(null);
+      alert("Payment failed. Please try again.");
+    }
+  };
+
+  /** 🖥️ If WebView is open, render only that */
+  if (showWebView && checkoutUrl) {
+    return (
+      <SafeAreaView style={{ flex: 1 }}>
+        <WebView
+          source={{ uri: checkoutUrl }}
+          onNavigationStateChange={handleNavChange}
+          startInLoadingState
+        />
+      </SafeAreaView>
+    );
+  }
+
+  /** 💳 Main UI */
   return (
     <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="white" />
@@ -90,13 +148,10 @@ export default function TopUpScreen() {
         <Ionicons style={styles.titleIcon} name="card" />
       </View>
 
-      {/* Main Content */}
       <View style={styles.container}>
-        {/* Current Balance */}
         <Text style={styles.label}>Current RFID Balance</Text>
         <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
 
-        {/* Enter Top-Up Amount */}
         <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
         <TextInput
           style={styles.input}
@@ -107,7 +162,6 @@ export default function TopUpScreen() {
           onChangeText={setAmount}
         />
 
-        {/* Quick Select Amounts */}
         <View style={styles.quickButtonsContainer}>
           {quickAmounts.map((val) => (
             <TouchableOpacity
@@ -120,7 +174,6 @@ export default function TopUpScreen() {
           ))}
         </View>
 
-        {/* Payment Method */}
         <Text style={[styles.label, { marginTop: 20 }]}>PAYMENT METHOD</Text>
         <TouchableOpacity
           style={styles.paymentMethod}
@@ -138,10 +191,8 @@ export default function TopUpScreen() {
           <Text style={styles.paymentText}>GCash</Text>
         </TouchableOpacity>
 
-        {/* Divider */}
         <View style={styles.divider} />
 
-        {/* Pay Button */}
         <TouchableOpacity style={styles.payButton} onPress={handlePay}>
           <Text style={styles.payButtonText}>Pay with GCash</Text>
         </TouchableOpacity>
@@ -149,6 +200,7 @@ export default function TopUpScreen() {
     </SafeAreaView>
   );
 }
+
 
 const styles = StyleSheet.create({
   safeArea: {
