@@ -124,7 +124,6 @@ export default function TopUpScreen() {
     }
   };
 
-  /** 🖥️ If WebView is open, render only that */
   if (showWebView && checkoutUrl) {
     return (
       <SafeAreaView style={{ flex: 1 }}>
