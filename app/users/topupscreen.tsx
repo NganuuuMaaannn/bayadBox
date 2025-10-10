@@ -109,7 +109,6 @@ export default function TopUpScreen() {
       setTimeout(async () => {
         try {
           await loadBalance();
-          alert("✅ Payment successful! Balance updated.");
         } catch (err) {
           console.error("❌ Error reloading balance:", err);
         }
@@ -140,7 +139,7 @@ export default function TopUpScreen() {
 
   /** 💳 Main UI */
   return (
-    <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
+    <SafeAreaView style={[styles.safeArea, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}>
       <AnimatedErrorModal
         visible={errorModal.visible}
         message={errorModal.message}
@@ -150,7 +149,7 @@ export default function TopUpScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <Ionicons name="arrow-back" size={24} color="white" />
+          <Ionicons name="chevron-back" size={24} color="white" />
         </TouchableOpacity>
         <Text style={styles.headerText}>Load RFID Balance</Text>
         <Ionicons style={styles.titleIcon} name="card" />

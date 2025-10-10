@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState, useCallback } from "react";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, RefreshControl } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
 
@@ -25,6 +25,7 @@ export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const [topUpHistory, setTopUpHistory] = useState<HistoryItem[]>([]);
   const [balance, setBalance] = useState<number>(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   const loadTopUps = async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -71,6 +72,15 @@ export default function HomeScreen() {
     }, [loadTopUps])
   );
 
+  const onRefresh = useCallback(async () => {
+    try {
+      setRefreshing(true);
+      await loadTopUps();
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
   const handleTopup = () => {
     router.replace("/(usertabs)/topup");
   };
@@ -96,6 +106,9 @@ export default function HomeScreen() {
         style={styles.scrollArea}
         contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" colors={["#5C2928"]} />
+        }
       >
         {/* Top-Up History */}
         <View style={styles.section}>
