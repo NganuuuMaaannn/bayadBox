@@ -1,8 +1,8 @@
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { Magnetometer } from "expo-sensors";
-import React, { useEffect, useRef, useState, useMemo, useCallback } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, Image } from "react-native";
 import MapView, { Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 import indanganRoute from "../../assets/routes/indangan.json";
@@ -10,75 +10,43 @@ import schooltestRoute from "../../assets/routes/school_test.json";
 import testRoute from "../../assets/routes/test_route.json";
 import { useKeepAwake } from "expo-keep-awake";
 
-
-/** 🔹 Haversine distance (km) */
+// ✅ haversine distance (km)
 function haversineDistance(coord1: any, coord2: any) {
   const R = 6371;
   const dLat = ((coord2.latitude - coord1.latitude) * Math.PI) / 180;
   const dLon = ((coord2.longitude - coord1.longitude) * Math.PI) / 180;
   const lat1 = (coord1.latitude * Math.PI) / 180;
   const lat2 = (coord2.latitude * Math.PI) / 180;
+
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.sin(dLon / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
   return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-/** 🔹 Small reusable button */
-const FloatingButton = ({
-  label,
-  onPress,
-  style,
-  active = false,
-}: {
-  label: string;
-  onPress: () => void;
-  style?: any;
-  active?: boolean;
-}) => (
-  <TouchableOpacity
-    style={[styles.btn, style, active && { backgroundColor: "#5C2928" }]}
-    onPress={onPress}
-  >
-    <Text style={{ color: active ? "#fff" : "#5C2928", fontWeight: "bold" }}>
-      {label}
-    </Text>
-  </TouchableOpacity>
-);
-
 export default function DriverMap() {
   useKeepAwake();
-  
   const { routeKey } = useLocalSearchParams();
   const ROUTES = [
     { label: "Indangan Route", value: "indangan", data: indanganRoute },
     { label: "Test Route", value: "test", data: testRoute },
     { label: "School Test Route", value: "schooltest", data: schooltestRoute },
   ];
-
   const selectedRoute = typeof routeKey === "string" ? routeKey : ROUTES[0].value;
   const selectedRouteData = ROUTES.find((r) => r.value === selectedRoute)?.data;
-
-  /** ✅ Memoized route coordinates */
-  const routeCoords = useMemo(() => {
-    const coords = selectedRouteData?.features[0].geometry.coordinates || [];
-    return coords
-      .filter(
-        (coord: any) =>
-          Array.isArray(coord) &&
-          typeof coord[0] === "number" &&
-          typeof coord[1] === "number"
-      )
+  const routeCoords =
+    selectedRouteData?.features[0].geometry.coordinates
+      .filter((coord: any) => Array.isArray(coord) && typeof coord[0] === "number" && typeof coord[1] === "number")
       .map((coord: any) => ({
-        latitude: coord[1],
-        longitude: coord[0],
-      }));
-  }, [selectedRouteData]);
+        latitude: Number(coord[1]),
+        longitude: Number(coord[0]),
+      })) ?? [];
 
   const [location, setLocation] = useState<any>(null);
   const [path, setPath] = useState<{ latitude: number; longitude: number }[]>([]);
   const [distance, setDistance] = useState(0);
   const [startTime, setStartTime] = useState<Date | null>(null);
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [heading, setHeading] = useState<number>(0);
   const [mapType, setMapType] = useState<"standard" | "hybrid">("hybrid");
@@ -87,17 +55,15 @@ export default function DriverMap() {
 
   const mapRef = useRef<MapView>(null);
   const smoothHeadingRef = useRef<number | null>(null);
-  const lastAnimTime = useRef(0);
-  const lastDistUpdate = useRef(0);
 
-  /** 🔹 Convert magnetometer x/y to compass heading */
+  // ✅ heading calculation
   const toHeading = (x: number, y: number) => {
     let angle = Math.atan2(-x, y) * (180 / Math.PI);
     if (angle < 0) angle += 360;
     return angle;
   };
 
-  /** 📍 Location watcher with anti-scribble filtering */
+  // 🔹 Location watcher (runs ONCE, not on follow toggle)
   useEffect(() => {
     let locSub: Location.LocationSubscription | null = null;
 
@@ -119,54 +85,47 @@ export default function DriverMap() {
         setStartTime(new Date());
         setLoadingLocation(false);
 
-        mapRef.current?.animateCamera({
-          center: current.coords,
-          pitch: 45,
-          zoom: 17,
-        });
+        if (mapRef.current) {
+          mapRef.current.animateCamera({
+            center: {
+              latitude: current.coords.latitude,
+              longitude: current.coords.longitude,
+            },
+            pitch: 45,
+            zoom: 17,
+          });
+        }
 
+        // ✅ watch updates continuously
         locSub = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.BestForNavigation,
-            timeInterval: 3000,
-            distanceInterval: 5,
+            timeInterval: 1000,
+            distanceInterval: 0.5,
           },
           (loc) => {
             const newCoord = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
             setLocation(loc.coords);
-
             setPath((prev) => {
               if (prev.length === 0) return [newCoord];
               const last = prev[prev.length - 1];
+
               const d = haversineDistance(last, newCoord);
-
-              // 🧩 Anti-scribble filter: ignore noise & smooth coordinates
-              if (d > 0.015 && d < 1.0) { // ignore <15m jitter and >1km jumps
-                const smooth = {
-                  latitude: last.latitude * 0.8 + newCoord.latitude * 0.2,
-                  longitude: last.longitude * 0.8 + newCoord.longitude * 0.2,
-                };
-
-                if (Date.now() - lastDistUpdate.current > 2000) {
-                  setDistance((dist) => dist + d);
-                  lastDistUpdate.current = Date.now();
-                }
-
-                return [...prev, smooth];
+              if (d > 0.005) {
+                setDistance((dist) => dist + d);
+                return [...prev, newCoord];
               }
               return prev;
             });
 
+            // ✅ only recenter if follow is ON
             if (isFollowing && mapRef.current) {
-              if (Date.now() - lastAnimTime.current > 1000) {
-                mapRef.current.animateCamera({
-                  center: newCoord,
-                  heading,
-                  pitch: 45,
-                  zoom: 17,
-                });
-                lastAnimTime.current = Date.now();
-              }
+              mapRef.current.animateCamera({
+                center: newCoord,
+                heading,
+                pitch: 45,
+                zoom: 17,
+              });
             }
           }
         );
@@ -176,14 +135,10 @@ export default function DriverMap() {
       }
     })();
 
-    return () => {
-      try {
-        locSub?.remove();
-      } catch {}
-    };
-  }, []); // runs once
+    return () => locSub?.remove();
+  }, []); // ✅ no [isFollowing] here
 
-  /** 🧭 Magnetometer updates */
+  // 🔹 Magnetometer effect – only runs when following
   useEffect(() => {
     let magSub: { remove: () => void } | null = null;
 
@@ -192,42 +147,42 @@ export default function DriverMap() {
       magSub = Magnetometer.addListener(({ x, y }) => {
         const raw = toHeading(x ?? 0, y ?? 0);
         if (smoothHeadingRef.current == null) smoothHeadingRef.current = raw;
-        smoothHeadingRef.current =
-          0.8 * (smoothHeadingRef.current as number) + 0.2 * raw;
+        smoothHeadingRef.current = 0.8 * (smoothHeadingRef.current as number) + 0.2 * raw;
+
         const smoothed = smoothHeadingRef.current;
         setHeading(smoothed);
 
         if (location && mapRef.current) {
-          if (Date.now() - lastAnimTime.current > 1000) {
-            mapRef.current.animateCamera({
-              center: location,
-              heading: smoothed,
-              pitch: 45,
-              zoom: 17,
-            });
-            lastAnimTime.current = Date.now();
-          }
+          mapRef.current.animateCamera({
+            center: { latitude: location.latitude, longitude: location.longitude },
+            heading: smoothed,
+            pitch: 45,
+            zoom: 17,
+          });
         }
       });
-    } else if (location && mapRef.current) {
-      mapRef.current.animateCamera({
-        center: location,
-        heading: 0,
-        pitch: 0,
-        zoom: 17,
-      });
+    } else {
+      if (location && mapRef.current) {
+        mapRef.current.animateCamera({
+          center: { latitude: location.latitude, longitude: location.longitude },
+          heading: 0,
+          pitch: 0,
+          zoom: 17,
+        });
+      }
     }
 
     return () => magSub?.remove?.();
   }, [isFollowing, location]);
 
-  /** 🔘 Handlers */
-  const toggleFollow = useCallback(() => setIsFollowing((prev) => !prev), []);
-  const toggleMapType = useCallback(
-    () => setMapType((prev) => (prev === "standard" ? "hybrid" : "standard")),
-    []
-  );
-  const handleFinish = useCallback(() => {
+  const toggleFollow = () => setIsFollowing((prev) => !prev);
+  const toggleMapType = () => setMapType((prev) => (prev === "standard" ? "hybrid" : "standard"));
+  const toggleBack = () => {
+    router.push("/(drivertabs)/drivertrip");
+  };
+
+  // ✅ Finish trip → push to summary
+  const handleFinish = () => {
     const endTime = new Date();
     const durationMin = Math.round(
       (endTime.getTime() - (startTime?.getTime() ?? endTime.getTime())) / 60000
@@ -242,11 +197,7 @@ export default function DriverMap() {
         date: new Date().toDateString(),
       },
     });
-  }, [startTime, distance, selectedRoute]);
-
-  const handleBack = useCallback(() => {
-    router.push("/(drivertabs)/drivertrip");
-  }, []);
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -268,8 +219,8 @@ export default function DriverMap() {
               longitudeDelta: 0.01,
             }}
             mapType={mapType}
-            showsUserLocation
-            showsMyLocationButton
+            showsUserLocation={true}
+            showsMyLocationButton={true}
             rotateEnabled
           >
             {path.length > 1 && (
@@ -284,48 +235,45 @@ export default function DriverMap() {
 
       {!loadingLocation && (
         <>
+          {/* Distance overlay */}
           <View style={styles.distanceOverlay}>
-            <Text style={styles.distanceText}>
-              Distance: {distance.toFixed(2)} km
-            </Text>
+            <Text style={styles.distanceText}>Distance: {distance.toFixed(2)} km</Text>
           </View>
 
-          <FloatingButton
-            label={mapType === "standard" ? "Satellite" : "Standard"}
-            onPress={toggleMapType}
-            style={styles.mapTypeButton}
-          />
-          <FloatingButton
-            label={isFollowing ? "Unfollow" : "Follow"}
+          <TouchableOpacity style={styles.mapTypeButton} onPress={toggleMapType}>
+            <Text style={{ color: "#5C2928", fontWeight: "bold" }}>
+              {mapType === "standard" ? "Satellite" : "Standard"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.followButton, { backgroundColor: isFollowing ? "#5C2928" : "#fff" }]}
             onPress={toggleFollow}
-            style={styles.followButton}
-            active={isFollowing}
-          />
-          <FloatingButton
-            label="Back"
-            onPress={handleBack}
-            style={styles.backButton}
-            active
-          />
-          <FloatingButton
-            label="Finish"
-            onPress={handleFinish}
-            style={styles.finishButton}
-            active
-          />
+          >
+            <Text style={{ color: isFollowing ? "#fff" : "#5C2928", fontWeight: "bold" }}>
+              {isFollowing ? "Unfollow" : "Follow"}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.backButton} onPress={toggleBack}>
+            <Text style={{ fontWeight: "bold", color: "#fff" }}>Back</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.finishButton} onPress={handleFinish}>
+            <Text style={{ color: "#fff", fontWeight: "bold" }}>Finish</Text>
+          </TouchableOpacity>
         </>
       )}
 
       {errorMsg && (
-        <View style={styles.errorBox}>
-          <Text style={styles.errorText}>{errorMsg}</Text>
+        <View style={{ padding: 10, backgroundColor: "#ffcdd2" }}>
+          <Text style={{ color: "#b71c1c" }}>{errorMsg}</Text>
         </View>
       )}
     </SafeAreaView>
   );
 }
 
-/** 🎨 Styles */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   mapContainer: { flex: 1 },
@@ -341,18 +289,42 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   distanceText: { fontSize: 16, fontWeight: "bold", color: "#5C2928" },
-  btn: {
+  mapTypeButton: {
     position: "absolute",
+    bottom: 135,
+    right: 20,
+    backgroundColor: "#fff",
+    borderRadius: 30,
+    padding: 12,
+    elevation: 4,
+  },
+  followButton: {
+    position: "absolute",
+    bottom: 90,
+    right: 20,
     borderRadius: 30,
     paddingVertical: 12,
     paddingHorizontal: 20,
     elevation: 4,
-    backgroundColor: "#fff",
   },
-  mapTypeButton: { bottom: 135, right: 20 },
-  followButton: { bottom: 90, right: 20 },
-  backButton: { bottom: 40, right: 20, backgroundColor: "#5C2928" },
-  finishButton: { bottom: 40, left: 20, backgroundColor: "#d32f2f" },
-  errorBox: { padding: 10, backgroundColor: "#ffcdd2" },
-  errorText: { color: "#b71c1c" },
+  backButton: {
+    position: "absolute",
+    bottom: 40,
+    right: 20,
+    borderRadius: 30,
+    paddingVertical: 14,
+    paddingHorizontal: 35,
+    elevation: 4,
+    backgroundColor: "#5C2928",
+  },
+  finishButton: {
+    position: "absolute",
+    bottom: 40,
+    left: 20,
+    backgroundColor: "#d32f2f",
+    paddingVertical: 14,
+    paddingHorizontal: 60,
+    borderRadius: 30,
+    elevation: 4,
+  },
 });
