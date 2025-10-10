@@ -11,6 +11,7 @@ import {
   View,
   Alert,
   TextInput,
+  Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as SecureStore from "expo-secure-store";
@@ -22,6 +23,7 @@ export default function DriverProfile() {
   const [gcashInput, setGcashInput] = useState("");
   const [editMode, setEditMode] = useState(false);
   const router = useRouter();
+  const [logoutModal, setLogoutModal] = useState(false);
 
   const fetchDriver = async () => {
     try {
@@ -82,42 +84,58 @@ export default function DriverProfile() {
     }
   };
 
-  const handleLogout = () => {
-    Alert.alert(
-      "Confirm Logout",
-      "Are you sure you want to log out?",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Logout",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const { error } = await supabase.auth.signOut();
-              if (error) throw error;
-
-              await SecureStore.deleteItemAsync("access_token");
-              await SecureStore.deleteItemAsync("refresh_token");
-              await SecureStore.deleteItemAsync("pin");
-
-              router.replace("/SplashScreen");
-            } catch (err) {
-              console.error("Logout error:", err);
-              Alert.alert(
-                "Logout failed",
-                "Something went wrong during logout."
-              );
-            }
-          },
-        },
-      ],
-      { cancelable: true }
-    );
+  const handleLogout = async () => {
+      setLogoutModal(true);
+    };
+  
+  const confirmLogout = async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      await SecureStore.deleteItemAsync("access_token");
+      await SecureStore.deleteItemAsync("refresh_token");
+      await SecureStore.deleteItemAsync("pin");
+      setLogoutModal(false);
+      router.replace("/SplashScreen");
+    } catch (err) {
+      console.error("Logout error:", err);
+      setLogoutModal(false);
+      // Optionally show error modal here
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* HEADER CARD */}
+      {/* Logout Confirmation Modal */}
+      <Modal
+        visible={logoutModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLogoutModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.logoutModal}>
+            <Text style={styles.logoutModalTitle}>Confirm Logout</Text>
+            <Text style={styles.logoutModalText}>
+              Are you sure you want to log out?
+            </Text>
+            <View style={styles.logoutModalActions}>
+              <TouchableOpacity
+                style={styles.logoutCancelButton}
+                onPress={() => setLogoutModal(false)}
+              >
+                <Text style={styles.logoutCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.logoutButton}
+                onPress={confirmLogout}
+              >
+                <Text style={styles.logoutButtonText}>Logout</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <View style={styles.headerCard}>
         <Image
           source={
@@ -148,7 +166,9 @@ export default function DriverProfile() {
             <Text style={styles.profileName}>No driver data</Text>
           )}
         </View>
-        <Ionicons name="chevron-forward" size={20} color="white" />
+        <TouchableOpacity onPress={() => router.push("/drivers/editdriverscreen")}>
+          <Ionicons name="chevron-forward" size={20} color="white" />
+        </TouchableOpacity>
       </View>
 
       {/* CONTENT */}
@@ -220,16 +240,7 @@ export default function DriverProfile() {
             <Ionicons name="cash-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Cash Out</Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
-        </TouchableOpacity>
-
-        {/* Terms */}
-        <TouchableOpacity style={styles.card}>
-          <View style={styles.cardRow}>
-            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
-            <Text style={styles.cardText}>Terms and Conditions</Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* PIN */}
@@ -243,7 +254,19 @@ export default function DriverProfile() {
               {userData?.pin ? "Update Access PIN" : "Set Access PIN"}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color="#5C2928" />
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
+        {/* Terms */}
+        <TouchableOpacity 
+          style={styles.card}
+          onPress={() => router.push("/both/termscondition")}
+        >
+          <View style={styles.cardRow}>
+            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>Terms and Conditions</Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
         {/* Divider */}
@@ -252,8 +275,8 @@ export default function DriverProfile() {
         {/* Logout */}
         <TouchableOpacity style={styles.card} onPress={handleLogout}>
           <View style={styles.cardRow}>
-            <Ionicons name="log-out-outline" size={20} color="#d32f2f" />
-            <Text style={[styles.cardText, { color: "#d32f2f" }]}>Log Out</Text>
+            <Ionicons name="log-out-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>Log Out</Text>
           </View>
         </TouchableOpacity>
       </ScrollView>
@@ -262,6 +285,57 @@ export default function DriverProfile() {
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  logoutModal: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 24,
+    width: 320,
+    alignItems: "center",
+  },
+  logoutModalTitle: {
+    fontSize: 24,
+    fontWeight: "bold",
+    marginBottom: 12,
+  },
+  logoutModalText: {
+    fontSize: 18,
+    color: "#444",
+    marginBottom: 34,
+    textAlign: "center",
+  },
+  logoutModalActions: {
+    flexDirection: "row",
+    gap: 5,
+  },
+  logoutCancelButton: {
+    backgroundColor: "#1f2937",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    marginRight: 8,
+  },
+  logoutCancelText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 18,
+  },
+  logoutButton: {
+    backgroundColor: "#5C2928",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+  },
+  logoutButtonText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 18,
+  },
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerCard: {
     backgroundColor: "#5C2928",

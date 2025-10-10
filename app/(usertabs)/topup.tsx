@@ -1,8 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState, useEffect } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import React, { useState, useEffect, useCallback } from "react";
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  ActivityIndicator,
+  RefreshControl,
+} from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
+import { useRouter } from "expo-router";
 
 type HistoryItem = {
   id: string;
@@ -12,14 +21,16 @@ type HistoryItem = {
 };
 
 export default function TopupScreen() {
-  const [groupedHistory, setGroupedHistory] = useState<
-    Record<string, HistoryItem[]>
-  >({});
+  const [groupedHistory, setGroupedHistory] = useState<Record<string, HistoryItem[]>>({});
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const insets = useSafeAreaInsets();
   const today: Date = new Date();
+  const router = useRouter();
 
-  useEffect(() => {
-    const loadTopUps = async () => {
+  /** 🔹 Fetch Top-Up Transactions */
+  const loadTopUps = async () => {
+    try {
       const {
         data: { user },
       } = await supabase.auth.getUser();
@@ -33,6 +44,7 @@ export default function TopupScreen() {
 
       if (error) {
         console.error(error);
+        setGroupedHistory({});
       } else {
         const history = data.map((t) => ({
           id: t.topup_id,
@@ -43,21 +55,43 @@ export default function TopupScreen() {
 
         const grouped: Record<string, HistoryItem[]> = {};
         history.forEach((item) => {
-          if (!grouped[item.date]) {
-            grouped[item.date] = [];
-          }
+          if (!grouped[item.date]) grouped[item.date] = [];
           grouped[item.date].push(item);
         });
 
         setGroupedHistory(grouped);
       }
-    };
+    } catch (err) {
+      console.error("❌ Error loading top-ups:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
+  useEffect(() => {
     loadTopUps();
   }, []);
 
+  /** 🔁 Pull-to-refresh handler */
+  const onRefresh = useCallback(async () => {
+    try {
+      setRefreshing(true);
+      await loadTopUps();
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  const hasHistory = Object.keys(groupedHistory).length > 0;
+
+  /** 🔘 Handle Top-Up Button */
+  const handleTopUpNow = () => {
+    router.push("/users/topupscreen"); // change this path to your real top-up route
+  };
+
   return (
     <SafeAreaView style={styles.container}>
+      {/* Header */}
       <View style={styles.headerCard}>
         <View>
           <Text style={styles.titleText}>Top-Up History</Text>
@@ -73,36 +107,60 @@ export default function TopupScreen() {
         <Ionicons style={styles.titleIcon} name="card" />
       </View>
 
+      {/* Scrollable Content */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[
           styles.scrollContainer,
-          { paddingBottom: insets.bottom + 70 },
+          { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120), flexGrow: 1 },
         ]}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" colors={["#5C2928"]} />
+        }
       >
         <View style={styles.section}>
-          {Object.keys(groupedHistory).map((date) => (
-            <View key={date}>
-              <Text style={styles.historyDate}>{date}</Text>
-              {groupedHistory[date].map((item) => (
-                <View key={item.id} style={styles.historyCard}>
-                  <View style={styles.historyBottomRow}>
-                    <Text style={styles.historyDesc}>
-                      {item.description.toUpperCase()}
-                    </Text>
-                    <Text style={styles.historyAmount}>{item.amount}</Text>
-                  </View>
-                </View>
-              ))}
+          {loading ? (
+            <View style={styles.emptyContainer}>
+              <ActivityIndicator size="large" color="#5C2928" />
+              <Text style={styles.emptyText}>Loading Top-Ups...</Text>
             </View>
-          ))}
+          ) : hasHistory ? (
+            Object.keys(groupedHistory).map((date) => (
+              <View key={date}>
+                <Text style={styles.historyDate}>{date}</Text>
+                {groupedHistory[date].map((item) => (
+                  <View key={item.id} style={styles.historyCard}>
+                    <View style={styles.historyBottomRow}>
+                      <Text style={styles.historyDesc}>{item.description.toUpperCase()}</Text>
+                      <Text style={styles.historyAmount}>{item.amount}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            ))
+          ) : (
+            // ✅ Empty State (No Top-Up)
+            <View style={styles.emptyContainer}>
+              <Ionicons name="cash-outline" size={70} color="#5C2928" />
+              <Text style={styles.emptyTitle}>No Top-Up Made Yet</Text>
+              <Text style={styles.emptyText}>
+                Your top-up transactions will appear here once you’ve added funds.
+              </Text>
+
+              {/* 🔘 Top-Up Now Button */}
+              <TouchableOpacity style={styles.topUpButton} onPress={handleTopUpNow}>
+                <Text style={styles.topUpButtonText}>Top-Up Now</Text>
+              </TouchableOpacity>
+            </View>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+/** 🎨 Styles */
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -126,12 +184,11 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 10,
     fontWeight: "bold",
-    marginTop: 5,
+    marginTop: 10,
   },
   titleIcon: {
     color: "white",
     fontSize: 28,
-    flexDirection: "row",
   },
   scrollArea: {
     flex: 1,
@@ -141,7 +198,8 @@ const styles = StyleSheet.create({
     paddingBottom: 20,
   },
   section: {
-    marginTop: 10,
+    marginTop: 5,
+    flexGrow: 1,
   },
   historyCard: {
     backgroundColor: "#fff",
@@ -158,7 +216,6 @@ const styles = StyleSheet.create({
     fontWeight: "bold",
     color: "#000",
     marginBottom: 6,
-    marginTop: 12,
   },
   historyBottomRow: {
     flexDirection: "row",
@@ -173,5 +230,38 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     color: "#008000",
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    marginTop: 80,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#5C2928",
+    marginTop: 12,
+  },
+  emptyText: {
+    fontSize: 14,
+    textAlign: "center",
+    color: "#555",
+    marginTop: 6,
+    lineHeight: 20,
+  },
+  topUpButton: {
+    marginTop: 20,
+    backgroundColor: "#5C2928",
+    paddingVertical: 14,
+    paddingHorizontal: 40,
+    borderRadius: 30,
+    elevation: 3,
+  },
+  topUpButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "bold",
   },
 });

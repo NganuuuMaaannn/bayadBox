@@ -1,23 +1,24 @@
+import { supabase } from "@/supabase/supabaseClient";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  Alert,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import * as SecureStore from "expo-secure-store";
-import { supabase } from "@/supabase/supabaseClient";
 
 export default function TripHistoryScreen() {
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [logoutModal, setLogoutModal] = useState(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -54,40 +55,57 @@ export default function TripHistoryScreen() {
   }, []);
 
   const handleLogout = async () => {
-    Alert.alert(
-      "Confirm Logout",
-      "Are you sure you want to log out?",
-      [
-        {
-          text: "Cancel",
-          style: "cancel",
-        },
-        {
-          text: "Logout",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              const { error } = await supabase.auth.signOut();
-              if (error) throw error;
-  
-              await SecureStore.deleteItemAsync("access_token");
-              await SecureStore.deleteItemAsync("refresh_token");
-              await SecureStore.deleteItemAsync("pin");
-  
-              router.replace("/SplashScreen");
-            } catch (err) {
-              console.error("Logout error:", err);
-              Alert.alert("Error", "Could not log out. Please try again.");
-            }
-          },
-        },
-      ],
-      { cancelable: true }
-    );
+    setLogoutModal(true);
+  };
+
+  const confirmLogout = async () => {
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+      await SecureStore.deleteItemAsync("access_token");
+      await SecureStore.deleteItemAsync("refresh_token");
+      await SecureStore.deleteItemAsync("pin");
+      setLogoutModal(false);
+      router.replace("/SplashScreen");
+    } catch (err) {
+      console.error("Logout error:", err);
+      setLogoutModal(false);
+      // Optionally show error modal here
+    }
   };
 
   return (
     <SafeAreaView style={styles.container}>
+      {/* Logout Confirmation Modal */}
+      <Modal
+        visible={logoutModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLogoutModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.logoutModal}>
+            <Text style={styles.logoutModalTitle}>Confirm Logout</Text>
+            <Text style={styles.logoutModalText}>
+              Are you sure you want to log out?
+            </Text>
+            <View style={styles.logoutModalActions}>
+              <TouchableOpacity
+                style={styles.logoutCancelButton}
+                onPress={() => setLogoutModal(false)}
+              >
+                <Text style={styles.logoutCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.logoutButton}
+                onPress={confirmLogout}
+              >
+                <Text style={styles.logoutButtonText}>Logout</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       {/* HEADER CARD */}
       <View style={styles.headerCard}>
         <Image
@@ -109,7 +127,7 @@ export default function TripHistoryScreen() {
               <Text style={styles.profileSub}>RFID: {userData.rfid ?? "N/A"}</Text>
               <Text style={styles.profileSub}>{userData.email}</Text>
               <View style={styles.verifyRow}>
-                <Ionicons name="checkmark-circle" size={14} color="white" />
+                <Ionicons name="checkmark-circle" size={14} color="lime" />
                 <Text style={styles.verifiedText}>
                   {userData.id_type !== "Regular"
                     ? `${userData.id_type} Verified`
@@ -121,7 +139,9 @@ export default function TripHistoryScreen() {
             <Text style={styles.profileName}>No user data</Text>
           )}
         </View>
-        <Ionicons name="chevron-forward" size={20} color="white" />
+        <TouchableOpacity onPress={() => router.push("/users/editprofilescreen")}>
+          <Ionicons name="chevron-forward" size={20} color="white" />
+        </TouchableOpacity>
       </View>
 
       {/* CONTENT CARDS */}
@@ -134,22 +154,13 @@ export default function TripHistoryScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Settings */}
-        <TouchableOpacity style={styles.card}>
+        {/* <TouchableOpacity style={styles.card}>
           <View style={styles.cardRow}>
             <Ionicons name="settings-outline" size={20} color="#5C2928" />
             <Text style={styles.cardText}>Settings</Text>
           </View>
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
-        </TouchableOpacity>
-
-        {/* Terms */}
-        <TouchableOpacity style={styles.card}>
-          <View style={styles.cardRow}>
-            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
-            <Text style={styles.cardText}>Terms and Conditions</Text>
-          </View>
-          <Ionicons name="chevron-down" size={18} color="#5C2928" />
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         <TouchableOpacity
           style={styles.card}
@@ -160,6 +171,18 @@ export default function TripHistoryScreen() {
             <Text style={styles.cardText}>
               {userData?.pin ? "Update Access PIN" : "Set Access PIN"}
             </Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
+        {/* Terms */}
+        <TouchableOpacity 
+          style={styles.card}
+          onPress={() => router.push("/both/termscondition")}
+        >
+          <View style={styles.cardRow}>
+            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>Terms and Conditions</Text>
           </View>
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
@@ -180,6 +203,57 @@ export default function TripHistoryScreen() {
 }
 
 const styles = StyleSheet.create({
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  logoutModal: {
+    backgroundColor: "#fff",
+    borderRadius: 16,
+    padding: 24,
+    width: 320,
+    alignItems: "center",
+  },
+  logoutModalTitle: {
+    fontSize: 24,
+    fontWeight: "bold",
+    marginBottom: 12,
+  },
+  logoutModalText: {
+    fontSize: 18,
+    color: "#444",
+    marginBottom: 34,
+    textAlign: "center",
+  },
+  logoutModalActions: {
+    flexDirection: "row",
+    gap: 5,
+  },
+  logoutCancelButton: {
+    backgroundColor: "#1f2937",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+    marginRight: 8,
+  },
+  logoutCancelText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 18,
+  },
+  logoutButton: {
+    backgroundColor: "#5C2928",
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 24,
+  },
+  logoutButtonText: {
+    color: "#fff",
+    fontWeight: "bold",
+    fontSize: 18,
+  },
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerCard: {
     backgroundColor: "#5C2928",
@@ -199,7 +273,7 @@ const styles = StyleSheet.create({
   profileName: { color: "white", fontSize: 16, fontWeight: "bold" },
   profileSub: { color: "#ccc", fontSize: 12, marginTop: 2 },
   verifyRow: { flexDirection: "row", alignItems: "center", marginTop: 4 },
-  verifiedText: { color: "white", fontSize: 12 },
+  verifiedText: { color: "lime", fontSize: 12, marginLeft: 4 },
   scrollArea: { flex: 1 },
   scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
   card: {

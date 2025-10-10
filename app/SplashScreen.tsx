@@ -10,18 +10,22 @@ import {
 import { useRouter, useRootNavigationState } from "expo-router";
 import NetInfo from "@react-native-community/netinfo";
 import { VideoView, useVideoPlayer } from "expo-video";
+import { supabase } from "@/supabase/supabaseClient";
 
 export default function SplashScreen() {
   const [hasConnection, setHasConnection] = useState<boolean | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
 
   const router = useRouter();
   const rootNavigation = useRootNavigationState();
 
+  /** 🎬 Load BayadBox intro video */
   const player = useVideoPlayer(require("@/assets/images/BayadBox.mp4"), (p) => {
     p.play();
   });
 
+  /** 📶 Monitor Internet Connection */
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       setHasConnection(state.isConnected ?? false);
@@ -29,15 +33,65 @@ export default function SplashScreen() {
     return () => unsubscribe();
   }, []);
 
+  /** 🧭 Handle video completion logic */
   useEffect(() => {
-    const callback = () => {
-      if (rootNavigation?.key) {
-        if (hasConnection) {
+    const callback = async () => {
+      if (!rootNavigation?.key) return;
+
+      if (!hasConnection) {
+        setShowModal(true);
+        return;
+      }
+
+      try {
+        setCheckingSession(true);
+
+        // 🧩 Check user session
+        const { data: { user } } = await supabase.auth.getUser();
+
+        if (!user) {
+          console.log("👤 No session → Go to login");
           router.replace("/login");
-          //router.replace("/(drivertabs)/driverhome");
-        } else {
-          setShowModal(true);
+          return;
         }
+
+        // 🧩 Check commuter
+        const { data: commuter } = await supabase
+          .from("commuters")
+          .select("is_verified")
+          .eq("email", user.email)
+          .maybeSingle();
+
+        if (commuter) {
+          if (commuter.is_verified) {
+            console.log("✅ Verified commuter → Home");
+            router.replace("/(usertabs)/home");
+          } else {
+            console.log("⏳ Unverified commuter → Verification");
+            router.replace("/users/UserVerification");
+          }
+          return;
+        }
+
+        // 🧩 Check driver
+        const { data: driver } = await supabase
+          .from("drivers")
+          .select("driver_id")
+          .eq("driver_id", user.id)
+          .maybeSingle();
+
+        if (driver) {
+          console.log("🚗 Driver found → DriverHome");
+          router.replace("/(drivertabs)/driverhome");
+          return;
+        }
+
+        router.replace("/login");
+      } catch (error) {
+        console.error("❌ Session check error:", error);
+        router.replace("/login");
+      } finally {
+        setCheckingSession(false);
       }
     };
 
@@ -49,6 +103,7 @@ export default function SplashScreen() {
     };
   }, [hasConnection, rootNavigation?.key, player, router]);
 
+  /** 🔁 Retry Internet */
   const handleRetry = async () => {
     const state = await NetInfo.fetch();
     if (state.isConnected) {
@@ -62,6 +117,21 @@ export default function SplashScreen() {
     }
   };
 
+  /** 🎥 While checking session, keep showing intro video */
+  if (checkingSession) {
+    return (
+      <View style={styles.container}>
+        <VideoView
+          player={player}
+          style={styles.video}
+          contentFit="cover"
+          nativeControls={false}
+        />
+      </View>
+    );
+  }
+
+  /** 🧱 Main video container */
   return (
     <View style={styles.container}>
       <VideoView
@@ -71,6 +141,7 @@ export default function SplashScreen() {
         nativeControls={false}
       />
 
+      {/* 🔴 No Internet Modal */}
       <Modal visible={showModal} transparent animationType="fade">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
@@ -88,6 +159,7 @@ export default function SplashScreen() {
   );
 }
 
+/* 💅 Styles */
 const styles = StyleSheet.create({
   container: {
     flex: 1,

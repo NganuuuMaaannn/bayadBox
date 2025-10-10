@@ -1,54 +1,60 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
-  View,
+  Image,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Image,
+  View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/supabase/supabaseClient";
 import { useRouter } from "expo-router";
-import { WebView } from "react-native-webview"; 
+import { WebView } from "react-native-webview";
+import AnimatedErrorModal from "../../components/AnimatedErrorModal";
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null); 
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [showWebView, setShowWebView] = useState(false);
+  const [errorModal, setErrorModal] = useState<{
+    visible: boolean;
+    message: string;
+  }>({ visible: false, message: "" });
+
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const quickAmounts = [50, 100, 200, 500];
 
-  const handleQuickSelect = (value: number) => {
-    setAmount(value.toString());
+  /** 🧾 Load current balance */
+  const loadBalance = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    const { data, error } = await supabase
+      .from("commuters")
+      .select("balance")
+      .eq("commuter_id", user.id)
+      .single();
+    if (!error && data) setBalance(data.balance);
   };
 
-  /** 🧾 Load current balance */
   useEffect(() => {
-    const loadBalance = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data, error } = await supabase
-        .from("commuters")
-        .select("balance")
-        .eq("commuter_id", user.id)
-        .single();
-      if (!error && data) setBalance(data.balance);
-    };
     loadBalance();
   }, []);
 
   /** 💰 Start PayMongo checkout */
   const handlePay = async () => {
     if (!amount || !selectedMethod) {
-      alert("Please enter an amount and select a payment method.");
+      setErrorModal({
+        visible: true,
+        message: "Please enter an amount and select a payment method.",
+      });
       return;
     }
 
@@ -77,11 +83,17 @@ export default function TopUpScreen() {
         setShowWebView(true);
       } else {
         console.log("Check out log:", data);
-        alert("Failed to create checkout");
+        setErrorModal({
+          visible: true,
+          message: "Failed to create checkout. Please try again.",
+        });
       }
     } catch (err) {
       console.error(err);
-      alert("Error processing payment");
+      setErrorModal({
+        visible: true,
+        message: "Error processing payment. Please try again.",
+      });
     }
   };
 
@@ -93,37 +105,27 @@ export default function TopUpScreen() {
       setShowWebView(false);
       setCheckoutUrl(null);
 
+      // Refresh balance after 1 second
       setTimeout(async () => {
         try {
-          const {
-            data: { user },
-          } = await supabase.auth.getUser();
-          if (!user) return;
-    
-          const { data, error } = await supabase
-            .from("commuters")
-            .select("balance")
-            .eq("commuter_id", user.id)
-            .single();
-    
-          if (!error && data) {
-            setBalance(data.balance);
-            console.log("🔁 Updated balance:", data.balance);
-            alert(`Payment successful! New balance: ₱${data.balance.toFixed(2)}`);
-          }
+          await loadBalance();
+          alert("✅ Payment successful! Balance updated.");
         } catch (err) {
           console.error("❌ Error reloading balance:", err);
         }
-      }, 2000);
-
+      }, 1000);
     } else if (url.includes("failed")) {
       console.log("❌ Payment failed!");
       setShowWebView(false);
       setCheckoutUrl(null);
-      alert("Payment failed. Please try again.");
+      setErrorModal({
+        visible: true,
+        message: "Payment failed. Please try again.",
+      });
     }
   };
 
+  /** 🌍 WebView for PayMongo */
   if (showWebView && checkoutUrl) {
     return (
       <SafeAreaView style={{ flex: 1 }}>
@@ -139,6 +141,13 @@ export default function TopUpScreen() {
   /** 💳 Main UI */
   return (
     <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
+      <AnimatedErrorModal
+        visible={errorModal.visible}
+        message={errorModal.message}
+        onClose={() => setErrorModal({ visible: false, message: "" })}
+      />
+
+      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color="white" />
@@ -147,6 +156,7 @@ export default function TopUpScreen() {
         <Ionicons style={styles.titleIcon} name="card" />
       </View>
 
+      {/* Main Content */}
       <View style={styles.container}>
         <Text style={styles.label}>Current RFID Balance</Text>
         <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
@@ -166,7 +176,7 @@ export default function TopUpScreen() {
             <TouchableOpacity
               key={val}
               style={styles.quickButton}
-              onPress={() => handleQuickSelect(val)}
+              onPress={() => setAmount(val.toString())}
             >
               <Text style={styles.quickButtonText}>₱{val}.00</Text>
             </TouchableOpacity>
@@ -200,7 +210,6 @@ export default function TopUpScreen() {
   );
 }
 
-
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -223,7 +232,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "bold",
     flex: 1,
-    textAlign: "center", // ✅ keeps title centered
+    textAlign: "center",
   },
   titleIcon: {
     color: "white",
@@ -320,7 +329,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: "center",
     width: "100%",
-    marginTop: 10,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
