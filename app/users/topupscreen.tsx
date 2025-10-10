@@ -1,7 +1,3 @@
-import { supabase } from "@/supabase/supabaseClient";
-import { Ionicons } from "@expo/vector-icons";
-import * as Linking from "expo-linking";
-import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   Image,
@@ -11,41 +7,54 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Ionicons } from "@expo/vector-icons";
+import { supabase } from "@/supabase/supabaseClient";
+import { useRouter } from "expo-router";
+import { WebView } from "react-native-webview";
 import AnimatedErrorModal from "../../components/AnimatedErrorModal";
-import { SafeAreaView } from "react-native-safe-area-context";
 
 export default function TopUpScreen() {
   const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState("");
   const [selectedMethod, setSelectedMethod] = useState<string | null>(null);
-  const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const [showWebView, setShowWebView] = useState(false);
+  const [errorModal, setErrorModal] = useState<{
+    visible: boolean;
+    message: string;
+  }>({ visible: false, message: "" });
+
+  const insets = useSafeAreaInsets();
   const router = useRouter();
 
   const quickAmounts = [50, 100, 200, 500];
 
-  const handleQuickSelect = (value: number) => {
-    setAmount(value.toString());
+  /** 🧾 Load current balance */
+  const loadBalance = async () => {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return;
+    const { data, error } = await supabase
+      .from("commuters")
+      .select("balance")
+      .eq("commuter_id", user.id)
+      .single();
+    if (!error && data) setBalance(data.balance);
   };
 
   useEffect(() => {
-    const loadBalance = async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
-      const { data, error } = await supabase
-        .from("commuters")
-        .select("balance")
-        .eq("commuter_id", user.id)
-        .single();
-      if (!error) setBalance(data.balance);
-    };
     loadBalance();
   }, []);
 
+  /** 💰 Start PayMongo checkout */
   const handlePay = async () => {
     if (!amount || !selectedMethod) {
-      setErrorModal({ visible: true, message: "Please enter an amount and select a payment method." });
+      setErrorModal({
+        visible: true,
+        message: "Please enter an amount and select a payment method.",
+      });
       return;
     }
 
@@ -68,25 +77,76 @@ export default function TopUpScreen() {
       );
 
       const data = await res.json();
+
       if (data.checkout_url) {
-        Linking.openURL(data.checkout_url);
+        setCheckoutUrl(data.checkout_url);
+        setShowWebView(true);
       } else {
-        console.log("Check out log: ", data);
-        setErrorModal({ visible: true, message: "Failed to create checkout" });
+        console.log("Check out log:", data);
+        setErrorModal({
+          visible: true,
+          message: "Failed to create checkout. Please try again.",
+        });
       }
     } catch (err) {
       console.error(err);
-      setErrorModal({ visible: true, message: "Error processing payment" });
+      setErrorModal({
+        visible: true,
+        message: "Error processing payment. Please try again.",
+      });
     }
   };
 
+  /** 🌐 Detect payment success or failure */
+  const handleNavChange = (event: any) => {
+    const url = event.url;
+    if (url.includes("success")) {
+      console.log("✅ Payment successful!");
+      setShowWebView(false);
+      setCheckoutUrl(null);
+
+      // Refresh balance after 1 second
+      setTimeout(async () => {
+        try {
+          await loadBalance();
+          alert("✅ Payment successful! Balance updated.");
+        } catch (err) {
+          console.error("❌ Error reloading balance:", err);
+        }
+      }, 1000);
+    } else if (url.includes("failed")) {
+      console.log("❌ Payment failed!");
+      setShowWebView(false);
+      setCheckoutUrl(null);
+      setErrorModal({
+        visible: true,
+        message: "Payment failed. Please try again.",
+      });
+    }
+  };
+
+  /** 🌍 WebView for PayMongo */
+  if (showWebView && checkoutUrl) {
+    return (
+      <SafeAreaView style={{ flex: 1 }}>
+        <WebView
+          source={{ uri: checkoutUrl }}
+          onNavigationStateChange={handleNavChange}
+          startInLoadingState
+        />
+      </SafeAreaView>
+    );
+  }
+
+  /** 💳 Main UI */
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
       <AnimatedErrorModal
         visible={errorModal.visible}
         message={errorModal.message}
         onClose={() => setErrorModal({ visible: false, message: "" })}
       />
+
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
@@ -97,62 +157,54 @@ export default function TopUpScreen() {
       </View>
 
       {/* Main Content */}
-      <View style={{ flex: 1 }}>
-        <View style={styles.container}>
-          {/* Current Balance */}
-          <Text style={styles.label}>Current RFID Balance</Text>
-          <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
+      <View style={styles.container}>
+        <Text style={styles.label}>Current RFID Balance</Text>
+        <Text style={styles.balance}>₱ {balance.toFixed(2)}</Text>
 
-          {/* Enter Top-Up Amount */}
-          <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Enter amount here"
-            placeholderTextColor="#888"
-            keyboardType="numeric"
-            value={amount}
-            onChangeText={setAmount}
-          />
+        <Text style={[styles.label, { marginTop: 20 }]}>ENTER TOP-UP AMOUNT</Text>
+        <TextInput
+          style={styles.input}
+          placeholder="Enter amount here"
+          placeholderTextColor="#888"
+          keyboardType="numeric"
+          value={amount}
+          onChangeText={setAmount}
+        />
 
-          {/* Quick Select Amounts */}
-          <View style={styles.quickButtonsContainer}>
-            {quickAmounts.map((val) => (
-              <TouchableOpacity
-                key={val}
-                style={styles.quickButton}
-                onPress={() => handleQuickSelect(val)}
-              >
-                <Text style={styles.quickButtonText}>₱{val}.00</Text>
-              </TouchableOpacity>
-            ))}
+        <View style={styles.quickButtonsContainer}>
+          {quickAmounts.map((val) => (
+            <TouchableOpacity
+              key={val}
+              style={styles.quickButton}
+              onPress={() => setAmount(val.toString())}
+            >
+              <Text style={styles.quickButtonText}>₱{val}.00</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <Text style={[styles.label, { marginTop: 20 }]}>PAYMENT METHOD</Text>
+        <TouchableOpacity
+          style={styles.paymentMethod}
+          onPress={() =>
+            setSelectedMethod(selectedMethod === "gcash" ? null : "gcash")
+          }
+        >
+          <View style={styles.radioCircle}>
+            {selectedMethod === "gcash" && <View style={styles.radioCheck} />}
           </View>
+          <Image
+            source={require("@/assets/images/gcash.png")}
+            style={styles.gcashLogo}
+          />
+          <Text style={styles.paymentText}>GCash</Text>
+        </TouchableOpacity>
 
-          {/* Payment Method */}
-          <Text style={[styles.label, { marginTop: 20 }]}>PAYMENT METHOD</Text>
-          <TouchableOpacity
-            style={styles.paymentMethod}
-            onPress={() =>
-              setSelectedMethod(selectedMethod === "gcash" ? null : "gcash")
-            }
-          >
-            <View style={styles.radioCircle}>
-              {selectedMethod === "gcash" && <View style={styles.radioCheck} />}
-            </View>
-            <Image
-              source={require("@/assets/images/gcash.png")}
-              style={styles.gcashLogo}
-            />
-            <Text style={styles.paymentText}>GCash</Text>
-          </TouchableOpacity>
+        <View style={styles.divider} />
 
-        </View>
-        {/* Pay Button fixed at bottom */}
-        <View style={styles.payButtonContainer} pointerEvents="box-none">
-          <View style={styles.divider} />
-          <TouchableOpacity style={styles.payButton} onPress={handlePay}>
-            <Text style={styles.payButtonText}>Pay Now</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity style={styles.payButton} onPress={handlePay}>
+          <Text style={styles.payButtonText}>Pay with GCash</Text>
+        </TouchableOpacity>
       </View>
     </SafeAreaView>
   );
@@ -270,16 +322,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: "#ccc",
     marginVertical: 20,
-  },
-  payButtonContainer: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: "100%",
-    padding: 20,
-    backgroundColor: "#F2F4F8",
-    zIndex: 10,
   },
   payButton: {
     backgroundColor: "#5C2928",
