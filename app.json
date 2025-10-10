@@ -26,7 +26,18 @@
         "googleMaps": {
           "apiKey": "AIzaSyD7B-AcGBgp4BoNvKWKotgbxV_0ZMLKX44"
         }
-      }
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [
+            {
+              "scheme": "bayadbox"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
