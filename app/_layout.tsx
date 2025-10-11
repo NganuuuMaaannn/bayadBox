@@ -1,7 +1,6 @@
-import React, { useEffect } from "react";
-import { Stack, useRouter } from "expo-router";
 import * as Linking from "expo-linking";
-import { Alert } from "react-native";
+import { Stack, useRouter } from "expo-router";
+import React, { useEffect } from "react";
 
 export default function RootLayout() {
   const router = useRouter();
@@ -11,9 +10,9 @@ export default function RootLayout() {
       const url = event.url;
 
       if (url.includes("topup-success")) {
-        router.push("/success");
+        router.replace("/success");
       } else if (url.includes("topup-cancel")) {
-        router.push("/cancel");
+        router.replace("/cancel");
       }
     };
 

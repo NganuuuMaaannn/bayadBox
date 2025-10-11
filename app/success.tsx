@@ -17,7 +17,7 @@ export default function Success() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      router.push("/(usertabs)/home");
+      router.replace("/(usertabs)/home");
     }, 2500);
 
     return () => clearTimeout(timer);
