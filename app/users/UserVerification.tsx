@@ -139,10 +139,6 @@ export default function UserVerification() {
       >
         {isVerified ? (
           <>
-            <Text style={styles.title}>Account Verified 🎉</Text>
-            <Text style={styles.instruction}>
-              Welcome aboard! Redirecting to your dashboard...
-            </Text>
             <LottieView
               ref={successAnim}
               source={require("@/assets/animations/success.json")}
@@ -150,6 +146,10 @@ export default function UserVerification() {
               loop={false}
               style={{ width: 200, height: 200 }}
             />
+            <Text style={styles.title}>Account Verified 🎉</Text>
+            <Text style={styles.instruction}>
+              Welcome aboard! Redirecting to your dashboard...
+            </Text>
           </>
         ) : (
           <>
