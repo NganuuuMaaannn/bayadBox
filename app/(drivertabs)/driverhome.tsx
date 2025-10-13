@@ -21,6 +21,7 @@ export default function DriverHome() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [trips, setTrips] = useState<any[]>([]);
+  const [todayFare, setTodayFare] = useState<number>(0);
   const landmarkCache = new Map<string, string>();
 
   /** 🌍 Reverse geocode (same as tap-in/out) */
@@ -75,7 +76,7 @@ export default function DriverHome() {
     }
   };
 
-  /** 🚖 Fetch recent trips */
+  /** 🚖 Fetch recent trips and calculate today's fare */
   const fetchTrips = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -85,12 +86,12 @@ export default function DriverHome() {
         .from("trips")
         .select("*")
         .eq("driver_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(3);
+        .order("created_at", { ascending: false });
 
       if (error) throw error;
       if (!tripData || tripData.length === 0) {
         setTrips([]);
+        setTodayFare(0);
         return;
       }
 
@@ -122,6 +123,17 @@ export default function DriverHome() {
       );
 
       setTrips(merged);
+
+      // 🎯 Calculate today's total fare
+      const today = new Date().toISOString().split("T")[0];
+      const todayTrips = tripData.filter(
+        (t) => t.created_at && t.created_at.startsWith(today)
+      );
+      const totalFare = todayTrips.reduce(
+        (sum, t) => sum + (t.fare_amount || 0),
+        0
+      );
+      setTodayFare(totalFare);
     } catch (err) {
       console.error("❌ Error fetching trips:", err);
     }
@@ -193,7 +205,7 @@ export default function DriverHome() {
           ) : trips.length === 0 ? (
             <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>No trips found.</Text>
           ) : (
-            trips.map((trip, index) => (
+            trips.slice(0, 3).map((trip, index) => (
               <View key={trip.trip_id || index} style={styles.logCard}>
                 <View style={styles.leftSection}>
                   <View style={styles.row}>
@@ -253,7 +265,7 @@ export default function DriverHome() {
           )}
         </View>
 
-        {/* Summary Section (only Fare Calculated) */}
+        {/* Summary Section (Dynamic Fare Calculated) */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Summary</Text>
@@ -268,7 +280,9 @@ export default function DriverHome() {
                 Date: {new Date().toLocaleDateString()}
               </Text>
               <Text style={styles.summaryValue}>Fare Calculated</Text>
-              <Text style={styles.summaryFare}>PHP 504</Text>
+              <Text style={styles.summaryFare}>
+                ₱ {todayFare.toFixed(2)}
+              </Text>
             </View>
           </View>
         </View>
