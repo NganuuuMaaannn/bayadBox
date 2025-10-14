@@ -109,9 +109,9 @@ export default function DriverHome() {
               ? await getLandmarkName(trip.start_lat, trip.start_lng)
               : "No Data";
           const endName =
-            trip.end_lat && trip.end_lng
-              ? await getLandmarkName(trip.end_lat, trip.end_lng)
-              : "No Data";
+            trip.status === "pending" || !trip.end_lat || !trip.end_lng
+              ? "N/A"
+              : await getLandmarkName(trip.end_lat, trip.end_lng);    
 
           return {
             ...trip,
