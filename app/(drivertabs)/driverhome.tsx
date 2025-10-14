@@ -1,6 +1,6 @@
 import { Entypo, Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
   ScrollView,
   ActivityIndicator,
@@ -14,53 +14,62 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
 
+// 🧩 Define Trip type
+interface Trip {
+  trip_id: string;
+  commuter_id: string;
+  driver_id: string;
+  start_lat: number | null;
+  start_lng: number | null;
+  end_lat: number | null;
+  end_lng: number | null;
+  total_distance: number | null;
+  fare_amount: number | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  passenger_count: number;
+  start_name?: string;
+  end_name?: string;
+  rfid?: string;
+}
+
 export default function DriverHome() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+
   const [userData, setUserData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [trips, setTrips] = useState<any[]>([]);
+  const [trips, setTrips] = useState<Trip[]>([]);
   const [todayFare, setTodayFare] = useState<number>(0);
   const landmarkCache = new Map<string, string>();
+  const processedTrips = useRef(new Set<string>());
 
-  /** 🌍 Reverse geocode (same as tap-in/out) */
+  /** 🌍 Reverse geocode with caching */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
-
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-        {
-          headers: {
-            "User-Agent": "BayadBox/1.0 (https://bayadbox.app)",
-            "Accept-Language": "en",
-          },
-        }
+        { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
       );
-
       if (!res.ok) return "Unknown";
-
-      const text = await res.text();
-      const data = JSON.parse(text);
-      const place = data.display_name?.split(",")[0] || "Unknown";
-
-      landmarkCache.set(key, place);
-      return place;
+      const data = await res.json();
+      const name = data.display_name?.split(",")[0] || "Unknown";
+      landmarkCache.set(key, name);
+      return name;
     } catch {
       return "Unknown";
     }
   };
 
-  /** 🔹 Fetch driver info */
+  /** 👤 Fetch driver profile */
   const fetchDriver = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) {
-        setUserData(null);
-        return;
-      }
+      if (!user) return;
 
       const { data, error } = await supabase
         .from("drivers")
@@ -76,34 +85,53 @@ export default function DriverHome() {
     }
   };
 
-  /** 🚖 Fetch recent trips and calculate today's fare */
+  /** 🚖 Fetch trips + calculate fare */
+  const [dailyFares, setDailyFares] = useState<Record<string, { totalFare: number; commuters: string[] }>>({});
+
+  /** 🚖 Fetch trips + daily fares + landmarks (optimized for speed) */
   const fetchTrips = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
+      // ✅ Fetch only the latest 20 trips for performance
       const { data: tripData, error } = await supabase
         .from("trips")
         .select("*")
         .eq("driver_id", user.id)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .limit(20);
 
-      if (error) throw error;
-      if (!tripData || tripData.length === 0) {
+      if (error || !tripData) {
         setTrips([]);
+        setDailyFares({});
         setTodayFare(0);
         return;
       }
 
+      // ✅ Fetch commuters (for RFIDs)
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
         .from("commuters")
         .select("commuter_id, rfid")
         .in("commuter_id", commuterIds);
 
-      const merged = await Promise.all(
-        tripData.map(async (trip) => {
-          const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
+      // ⚡ Show immediately while resolving landmarks later
+      const initialTrips = tripData.slice(0, 3).map((trip) => {
+        const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
+        return {
+          ...trip,
+          rfid: commuter?.rfid || "Unknown",
+          start_name: "Loading...",
+          end_name: trip.status === "pending" ? "Pending" : "Loading...",
+        };
+      });
+
+      setTrips(initialTrips);
+
+      // 🚀 Resolve landmarks in the background
+      const withLandmarks = await Promise.all(
+        initialTrips.map(async (trip) => {
           const startName =
             trip.start_lat && trip.start_lng
               ? await getLandmarkName(trip.start_lat, trip.start_lng)
@@ -111,58 +139,112 @@ export default function DriverHome() {
           const endName =
             trip.status === "pending" || !trip.end_lat || !trip.end_lng
               ? "N/A"
-              : await getLandmarkName(trip.end_lat, trip.end_lng);    
-
-          return {
-            ...trip,
-            rfid: commuter?.rfid || "Unknown",
-            start_name: startName,
-            end_name: endName,
-          };
+              : await getLandmarkName(trip.end_lat, trip.end_lng);
+          return { ...trip, start_name: startName, end_name: endName };
         })
       );
 
-      setTrips(merged);
+      // ✅ Update trips once landmarks are fetched
+      setTrips(withLandmarks);
 
-      // 🎯 Calculate today's total fare
-      const today = new Date().toISOString().split("T")[0];
-      const todayTrips = tripData.filter(
-        (t) => t.created_at && t.created_at.startsWith(today)
-      );
-      const totalFare = todayTrips.reduce(
-        (sum, t) => sum + (t.fare_amount || 0),
-        0
-      );
-      setTodayFare(totalFare);
+      // 🎯 Group for summary
+      const grouped: Record<string, { totalFare: number; commuters: string[] }> = {};
+      for (const trip of tripData) {
+        const dateKey = new Date(trip.created_at).toLocaleDateString();
+        if (!grouped[dateKey]) grouped[dateKey] = { totalFare: 0, commuters: [] };
+
+        if (trip.status === "completed" && trip.fare_amount) {
+          grouped[dateKey].totalFare += trip.fare_amount;
+        }
+
+        if (!grouped[dateKey].commuters.includes(trip.commuter_id)) {
+          grouped[dateKey].commuters.push(trip.commuter_id);
+        }
+      }
+
+      // ✅ Keep only latest 3 days
+      const sortedDates = Object.keys(grouped)
+        .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
+        .slice(0, 3);
+
+      const limitedFares: Record<string, { totalFare: number; commuters: string[] }> = {};
+      sortedDates.forEach((d) => (limitedFares[d] = grouped[d]));
+
+      setDailyFares(limitedFares);
+
+      // ✅ Update today's fare
+      const todayKey = new Date().toLocaleDateString();
+      setTodayFare(grouped[todayKey]?.totalFare || 0);
     } catch (err) {
       console.error("❌ Error fetching trips:", err);
     }
   };
 
-  /** 🧾 Refresh handler */
+  /** 🔁 Pull-to-refresh */
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    Promise.all([fetchDriver(), fetchTrips()]).finally(() => setRefreshing(false));
+    Promise.all([fetchDriver(), fetchTrips()]).finally(() =>
+      setRefreshing(false)
+    );
   }, []);
 
-  /** 🟢 Initial fetch */
+  /** 🔔 Realtime updates (auto refresh + landmark ready) */
   useEffect(() => {
+    let channel: any;
+
     (async () => {
       setLoading(true);
       await Promise.all([fetchDriver(), fetchTrips()]);
       setLoading(false);
+
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // 📡 Subscribe to driver’s trips table changes
+      channel = supabase
+        .channel("driver-trips-realtime")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
+          async (payload) => {
+            const newTrip = payload.new as Partial<Trip>;
+            console.log("🔄 Trip updated:", newTrip.status);
+
+            // 🚀 Refresh Tap-In/Out instantly
+            await fetchTrips();
+
+            // 💰 If trip just completed, update today’s fare safely
+            if (
+              newTrip.status === "completed" &&
+              newTrip.fare_amount &&
+              newTrip.trip_id &&
+              !processedTrips.current.has(String(newTrip.trip_id))
+            ) {
+              processedTrips.current.add(String(newTrip.trip_id));
+              setTodayFare((prev) => prev + Number(newTrip.fare_amount));
+            }
+          }
+        )
+        .subscribe();
     })();
+
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
   }, []);
 
+  /** ⏰ Time formatter */
   const formatTime = (timestamp: string) => {
     if (!timestamp) return "N/A";
     const date = new Date(timestamp);
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
+  /** 🔗 Navigation */
   const handleTapInTapOut = () => router.replace("/(drivertabs)/drivertapintapout");
   const handleSummary = () => router.replace("/(drivertabs)/driversummary");
 
+  /** 🖼️ UI */
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -186,7 +268,7 @@ export default function DriverHome() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + 80 }]}
+        contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" colors={["#5C2928"]} />
         }
@@ -205,22 +287,19 @@ export default function DriverHome() {
           ) : trips.length === 0 ? (
             <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>No trips found.</Text>
           ) : (
-            trips.slice(0, 3).map((trip, index) => (
-              <View key={trip.trip_id || index} style={styles.logCard}>
+            trips.map((trip) => (
+              <View key={trip.trip_id} style={styles.logCard}>
                 <View style={styles.leftSection}>
                   <View style={styles.row}>
                     <Ionicons name="person-circle" size={40} color="black" style={styles.avatar} />
                     <View>
                       <Text style={styles.rfid}>RFID: {trip.rfid}</Text>
-                      <Text style={styles.fare}>₱ {trip.fare_amount?.toFixed(2) || "N/A"}</Text>
+                      <Text style={styles.fare}>PHP {trip.fare_amount?.toFixed(2) || "N/A"}</Text>
                     </View>
                   </View>
 
                   <View
-                    style={[
-                      styles.statusBox,
-                      trip.status === "pending" ? styles.pending : styles.completed,
-                    ]}
+                    style={[styles.statusBox, trip.status === "pending" ? styles.pending : styles.completed]}
                   >
                     <Text style={styles.statusText}>
                       {trip.status === "pending" ? "Pending Tap-Out" : "Completed"}
@@ -230,14 +309,10 @@ export default function DriverHome() {
 
                 <View style={styles.rightSection}>
                   <View style={styles.block}>
-                    <View style={styles.rowBetween}>
-                      <Text style={styles.label}>Tap-In</Text>
-                    </View>
+                    <Text style={styles.label}>Tap-In</Text>
                     <View style={styles.rowBetween}>
                       <Text style={styles.time}>{formatTime(trip.created_at)}</Text>
-                      <Text style={[styles.terminal, { fontStyle: "italic" }]}>
-                        {trip.start_name}
-                      </Text>
+                      <Text style={styles.terminal}>{trip.start_name}</Text>
                     </View>
                   </View>
 
@@ -247,16 +322,11 @@ export default function DriverHome() {
                     <Text style={styles.label}>Tap-Out</Text>
                     <View style={styles.rowBetween}>
                       <Text
-                        style={[
-                          styles.time,
-                          trip.status === "pending" ? { color: "red" } : { color: "black" },
-                        ]}
+                        style={[styles.time, trip.status === "pending" ? { color: "red" } : { color: "black" }]}
                       >
                         {trip.status === "pending" ? "Pending" : formatTime(trip.updated_at)}
                       </Text>
-                      <Text style={[styles.terminal, { fontStyle: "italic" }]}>
-                        {trip.end_name}
-                      </Text>
+                      <Text style={styles.terminal}>{trip.end_name}</Text>
                     </View>
                   </View>
                 </View>
@@ -265,7 +335,7 @@ export default function DriverHome() {
           )}
         </View>
 
-        {/* Summary Section (Dynamic Fare Calculated) */}
+        {/* Summary Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>Summary</Text>
@@ -274,17 +344,19 @@ export default function DriverHome() {
             </TouchableOpacity>
           </View>
 
-          <View style={styles.summaryRow}>
-            <View style={styles.summaryCard}>
-              <Text style={styles.summaryLabel}>
-                Date: {new Date().toLocaleDateString()}
-              </Text>
-              <Text style={styles.summaryValue}>Fare Calculated</Text>
-              <Text style={styles.summaryFare}>
-                ₱ {todayFare.toFixed(2)}
-              </Text>
-            </View>
-          </View>
+          {Object.keys(dailyFares).length === 0 ? (
+            <Text style={{ textAlign: "center", color: "#5C2928", marginTop: 20 }}>
+              No completed fares yet.
+            </Text>
+          ) : (
+            Object.entries(dailyFares).map(([date, data]) => (
+              <View key={date} style={styles.summaryCard}>
+                <Text style={styles.summaryLabel}>Date: {date}</Text>
+                <Text style={styles.summaryValue}>Fare Calculated</Text>
+                <Text style={styles.summaryFare}>PHP {data.totalFare.toFixed(2)}</Text>
+              </View>
+            ))
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -310,7 +382,7 @@ const styles = StyleSheet.create({
   statusContainer: { flexDirection: "row", alignItems: "center" },
   titleIcon: { color: "limegreen", fontSize: 20, marginRight: 1 },
   onlineText: { color: "limegreen", fontWeight: "bold" },
-  section: { marginTop: 0 },
+  section: { marginTop: 0, marginBottom: 20 },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", marginBottom: 8 },
   sectionTitle: { fontWeight: "bold", fontSize: 16 },
   seeAll: { color: "#5C2928", fontWeight: "bold" },
@@ -323,38 +395,24 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   leftSection: { flex: 1, paddingRight: 12 },
+  rightSection: { flex: 1, paddingLeft: 12, borderLeftWidth: 1, borderLeftColor: "#eee" },
   row: { flexDirection: "row", alignItems: "center" },
-  avatar: { marginRight: 6 },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   rfid: { fontWeight: "bold", fontSize: 13 },
   fare: { fontSize: 13, color: "#444" },
-  statusBox: {
-    marginTop: 14,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "100%",
-  },
+  statusBox: { marginTop: 14, paddingVertical: 6, borderRadius: 6, alignItems: "center", width: "100%" },
   pending: { backgroundColor: "red" },
   completed: { backgroundColor: "green" },
   statusText: { color: "#fff", fontWeight: "bold", fontSize: 12 },
-  rightSection: { flex: 1, paddingLeft: 12, borderLeftWidth: 1, borderLeftColor: "#eee" },
-  block: { marginBottom: 6 },
-  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   label: { fontWeight: "bold", fontSize: 13 },
   time: { fontSize: 13, fontWeight: "500" },
-  terminal: { fontSize: 12, color: "#666" },
+  terminal: { fontSize: 12, color: "#666", fontStyle: "italic" },
   divider: { height: 1, backgroundColor: "#eee", marginVertical: 6 },
   summaryRow: { flexDirection: "row", gap: 10 },
-  summaryCard: {
-    flex: 1,
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 12,
-    elevation: 3,
-  },
-  summaryLabel: { fontSize: 12, color: "#666", marginBottom: 20 },
+  summaryCard: { flex: 1, backgroundColor: "#fff", borderRadius: 10, padding: 12, elevation: 3, marginBottom: 12 },
+  summaryLabel: { fontSize: 12, fontWeight: "bold", color: "#000", marginBottom: 20 },
   summaryValue: { fontSize: 14, fontWeight: "bold", marginVertical: 4 },
   summaryFare: { fontSize: 18, fontWeight: "bold", color: "#000" },
+  avatar: { marginRight: 6 },
+  block: { marginBottom: 6 },
 });
