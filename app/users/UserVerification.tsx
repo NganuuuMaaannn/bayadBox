@@ -7,7 +7,6 @@ import {
   ScrollView,
   Animated,
   Dimensions,
-  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -146,23 +145,23 @@ export default function UserVerification() {
               loop={false}
               style={{ width: 200, height: 200 }}
             />
-            <Text style={styles.title}>Account Verified 🎉</Text>
+            <Text style={styles.titleVerify}>Account Verified!</Text>
             <Text style={styles.instruction}>
               Welcome aboard! Redirecting to your dashboard...
             </Text>
           </>
         ) : (
           <>
-            <Text style={styles.title}>Verification Pending</Text>
-            <Text style={styles.instruction}>
-              Your account is under review. You’ll be automatically logged in once approved.
-            </Text>
-
             <View style={styles.loaderContainer}>
               <Animated.View style={[styles.dot, { transform: [{ translateY: dot1 }] }]} />
               <Animated.View style={[styles.dot, { transform: [{ translateY: dot2 }] }]} />
               <Animated.View style={[styles.dot, { transform: [{ translateY: dot3 }] }]} />
             </View>
+
+            <Text style={styles.title}>Verification Pending</Text>
+            <Text style={styles.instruction}>
+              Your account is under review. You’ll be automatically logged in once approved.
+            </Text>
           </>
         )}
       </ScrollView>
@@ -191,7 +190,15 @@ const styles = StyleSheet.create({
     color: "#5C2928",
     marginBottom: 10,
     textAlign: "center",
-    marginTop: 100,
+    marginTop: 50,
+  },
+  titleVerify: {
+    fontSize: 22,
+    fontWeight: "700",
+    color: "#5C2928",
+    marginBottom: 10,
+    textAlign: "center",
+    marginTop: 10,
   },
   instruction: {
     textAlign: "center",
@@ -207,6 +214,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
     gap: 10,
     height: 20,
+    marginTop: 100,
   },
   dot: {
     width: 14,

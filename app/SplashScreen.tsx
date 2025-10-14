@@ -50,7 +50,7 @@ export default function SplashScreen() {
         const { data: { user } } = await supabase.auth.getUser();
 
         if (!user) {
-          console.log("👤 No session → Go to login");
+          console.log("Welcome to BayadBox!");
           router.replace("/login");
           return;
         }
