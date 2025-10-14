@@ -64,18 +64,21 @@ export default function LoginScreen() {
         /** ✅ Check Driver Account */
         const { data: driverRow, error: driverError } = await supabase
           .from("drivers")
-          .select("driver_id")
-          .eq("driver_id", userId)
+          .select("driver_id, is_verified")
+          .eq("email", userEmail)
           .maybeSingle();
 
         if (driverError) throw driverError;
 
         if (driverRow) {
-          router.replace("/(drivertabs)/driverhome" as Href);
-          return;
+          if (driverRow.is_verified === false) {
+            router.replace("/drivers/DriverVerification" as Href);
+            return;
+          } else {
+            router.replace("/(drivertabs)/driverhome" as Href);
+            return;
+          }
         }
-
-        throw new Error("No profile found for this user");
       }
     } catch (err) {
       console.log("❌ signin error:", err);
