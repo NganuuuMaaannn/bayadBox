@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import {
   ScrollView,
   StyleSheet,
   Text,
   View,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
@@ -34,133 +35,125 @@ interface TripWithRFID extends Trip {
 
 export default function DriverTapInTapOut() {
   const insets = useSafeAreaInsets();
-  const [trips, setTrips] = useState<TripWithRFID[]>([]);
+  const [tripsByDate, setTripsByDate] = useState<Record<string, TripWithRFID[]>>({});
   const [loading, setLoading] = useState(true);
-  const landmarkCache = new Map<string, string>(); // 🧠 cache to avoid duplicate lookups
+  const [refreshing, setRefreshing] = useState(false);
+  const landmarkCache = new Map<string, string>();
 
-  /** 🌍 Reverse geocode to get readable location name */
+  /** 🌍 Reverse geocode (cached) */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
-  
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-        {
-          headers: {
-            "User-Agent": "BayadBox/1.0 (https://bayadbox.app)",
-            "Accept-Language": "en",
-          },
-        }
+        { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
       );
-  
-      if (!res.ok) {
-        console.warn("⚠️ Nominatim response not OK:", res.status);
-        return "Unknown";
-      }
-  
-      const text = await res.text();
-      try {
-        const data = JSON.parse(text);
-        if (data && data.display_name) {
-          const place = data.display_name.split(",")[0];
-          landmarkCache.set(key, place);
-          return place;
-        }
-      } catch (parseErr) {
-        console.warn("⚠️ Failed to parse geocode JSON:", parseErr, text.slice(0, 100));
-      }
-    } catch (err) {
-      console.error("⚠️ Reverse geocoding failed:", err);
+      if (!res.ok) return "Unknown";
+      const data = await res.json();
+      const name = data.display_name?.split(",")[0] || "Unknown";
+      landmarkCache.set(key, name);
+      return name;
+    } catch {
+      return "Unknown";
     }
-  
-    return "Unknown";
   };
-  
 
-  /** 🔁 Fetch trips and RFID + landmarks */
-  const fetchTrips = async () => {
+  /** 🚖 Fetch driver's trips + RFID + landmarks */
+  const fetchTrips = useCallback(async () => {
     try {
       setLoading(true);
-  
-      // 🧭 Get the logged-in driver
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-  
-      if (!user) {
-        console.warn("⚠️ No logged-in driver found");
-        setTrips([]);
-        return;
-      }
-  
-      // 1️⃣ Fetch trips belonging to this driver only
-      const { data: tripData, error: tripError } = await supabase
+
+      // ✅ Get logged-in driver
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // ✅ Fetch trips (limit to 10 for speed)
+      const { data: tripData, error } = await supabase
         .from("trips")
-        .select("*")
+        .select("*", { count: "exact" })
         .eq("driver_id", user.id)
         .order("created_at", { ascending: false });
-  
-      if (tripError) {
-        console.error("❌ Error fetching trips:", tripError.message);
-        return;
-      }
-  
-      if (!tripData || tripData.length === 0) {
-        setTrips([]);
-        return;
-      }
-  
-      // 2️⃣ Get unique commuter_ids
+
+      if (error || !tripData) return setTripsByDate({});
+
+      // ✅ Fetch commuter RFIDs
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
-  
-      // 3️⃣ Fetch corresponding commuters (for RFID)
-      const { data: commuterData, error: commuterError } = await supabase
+      const { data: commuterData } = await supabase
         .from("commuters")
         .select("commuter_id, rfid")
         .in("commuter_id", commuterIds);
-  
-      if (commuterError) {
-        console.error("⚠️ Error fetching commuters:", commuterError.message);
-      }
-  
-      // 4️⃣ Merge + Reverse Geocode
-      const merged = await Promise.all(
-        tripData.map(async (trip) => {
-          const commuter = commuterData?.find(
-            (c) => c.commuter_id === trip.commuter_id
-          );
-  
-          const startName =
-            trip.start_lat && trip.start_lng
-              ? await getLandmarkName(trip.start_lat, trip.start_lng)
-              : "No Data";
-  
-          const endName =
-            trip.end_lat && trip.end_lng
-              ? await getLandmarkName(trip.end_lat, trip.end_lng)
-              : "No Data";
-  
-          return {
-            ...trip,
-            rfid: commuter?.rfid || "Unknown",
-            start_name: startName,
-            end_name: endName,
-          };
-        })
-      );
-  
-      setTrips(merged);
+
+      // 🧩 Helper: group trips by date
+      const groupByDate = (trips: any[]) => {
+        const grouped: Record<string, TripWithRFID[]> = {};
+        for (const trip of trips) {
+          const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+          });
+          if (!grouped[dateKey]) grouped[dateKey] = [];
+          grouped[dateKey].push(trip);
+        }
+        return grouped;
+      };
+
+      // ✅ 1. Show raw trips instantly (no geocoding yet)
+      setTripsByDate(groupByDate(tripData));
+
+      // ✅ 2. Start resolving landmark names in the background
+      tripData.forEach(async (trip) => {
+        const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
+        trip.rfid = commuter?.rfid || "Unknown";
+
+        // Only reverse geocode if not cached
+        if (trip.start_lat && trip.start_lng)
+          trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
+
+        if (trip.end_lat && trip.end_lng && trip.status !== "pending")
+          trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
+
+        // Trigger re-render with updated names
+        setTripsByDate((prev) => ({ ...groupByDate(tripData) }));
+      });
     } catch (err) {
-      console.error("⚠️ Unexpected error:", err);
+      console.error("❌ Fetch trips failed:", err);
     } finally {
       setLoading(false);
     }
-  };  
-
-  useEffect(() => {
-    fetchTrips();
   }, []);
+
+  /** 🔁 Realtime updates */
+  useEffect(() => {
+    let channel: any;
+    (async () => {
+      await fetchTrips();
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+      channel = supabase
+        .channel("realtime-tap-inout")
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
+          async () => {
+            console.log("🟢 Trip realtime update detected");
+            await fetchTrips();
+          }
+        )
+        .subscribe();
+    })();
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, [fetchTrips]);
+
+  /** 🧾 Manual refresh */
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchTrips();
+    setRefreshing(false);
+  }, [fetchTrips]);
 
   const formatTime = (timestamp: string) => {
     if (!timestamp) return "N/A";
@@ -173,133 +166,95 @@ export default function DriverTapInTapOut() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>Tap-In/Tap-Out Logs</Text>
-          <Text style={styles.subHeader}>
-            As of {new Date().toLocaleDateString()}
-          </Text>
+          <Text style={styles.headerTitle}>Tap-In / Tap-Out Logs</Text>
+          <Text style={styles.subHeader}>As of {new Date().toLocaleDateString()}</Text>
         </View>
-        <Ionicons style={styles.titleIcon} name="card" />
+        <Ionicons name="card" style={styles.titleIcon} />
       </View>
 
       {loading ? (
-        <View style={{ flex: 1, justifyContent: "center", alignItems: "center" }}>
+        <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#5C2928" />
-          <Text style={{ color: "#5C2928", marginTop: 8 }}>Loading trips...</Text>
+          <Text style={{ color: "#5C2928", marginTop: 8 }}>Loading trips please wait...</Text>
         </View>
       ) : (
         <ScrollView
           style={styles.scrollArea}
-          contentContainerStyle={[
-            styles.scrollContainer,
-            { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) },
-          ]}
-          showsVerticalScrollIndicator={false}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" />}
+          contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
         >
-          <View style={styles.section}>
-            {trips.length === 0 ? (
-              <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>
-                No trips found.
-              </Text>
-            ) : (
-              trips.map((trip, index) => (
-                <View key={trip.trip_id || index} style={styles.logCard}>
-                  {/* Left Section */}
-                  <View style={styles.leftSection}>
-                    <View style={styles.row}>
-                      <Ionicons
-                        name="person-circle"
-                        size={40}
-                        color="black"
-                        style={styles.avatar}
-                      />
-                      <View>
-                        <Text style={styles.rfid}>RFID: {trip.rfid}</Text>
-                        <Text style={styles.fare}>
-                          ₱ {trip.fare_amount?.toFixed(2) || "N/A"}
+          {Object.keys(tripsByDate).length === 0 ? (
+            <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>No trips found.</Text>
+          ) : (
+            Object.entries(tripsByDate).map(([date, dayTrips]) => (
+              <View key={date} style={{ marginBottom: 18 }}>
+                {/* 📅 Date Header */}
+                <Text style={styles.dateHeader}>{date}</Text>
+
+                {dayTrips.map((trip, index) => (
+                  <View key={trip.trip_id || index} style={styles.logCard}>
+                    {/* Left Section */}
+                    <View style={styles.leftSection}>
+                      <View style={styles.row}>
+                        <Ionicons name="person-circle" size={40} color="black" style={styles.avatar} />
+                        <View>
+                          <Text style={styles.rfid}>RFID: {trip.rfid}</Text>
+                          <Text style={styles.fare}>PHP {trip.fare_amount?.toFixed(2) || "N/A"}</Text>
+                        </View>
+                      </View>
+                      <View
+                        style={[
+                          styles.statusBox,
+                          trip.status === "pending" ? styles.pending : styles.completed,
+                        ]}
+                      >
+                        <Text style={styles.statusText}>
+                          {trip.status === "pending" ? "Pending Tap-Out" : "Completed"}
                         </Text>
                       </View>
                     </View>
 
-                    <View
-                      style={[
-                        styles.statusBox,
-                        trip.status === "pending" ? styles.pending : styles.completed,
-                      ]}
-                    >
-                      <Text style={styles.statusText}>
-                        {trip.status === "pending"
-                          ? "Pending Tap-Out"
-                          : "Completed"}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Right Section */}
-                  <View style={styles.rightSection}>
-                    {/* Tap-In */}
-                    <View style={styles.block}>
-                      <View style={styles.rowBetween}>
+                    {/* Right Section */}
+                    <View style={styles.rightSection}>
+                      <View style={styles.block}>
                         <Text style={styles.label}>Tap-In</Text>
+                        <View style={styles.rowBetween}>
+                          <Text style={styles.time}>{formatTime(trip.created_at)}</Text>
+                          <Text style={styles.terminal}>{trip.start_name}</Text>
+                        </View>
                       </View>
-                      <View style={styles.rowBetween}>
-                        <Text style={styles.time}>
-                          {formatTime(trip.created_at)}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.terminal,
-                            { fontStyle: "italic", color: "#444" },
-                          ]}
-                        >
-                          {trip.start_name}
-                        </Text>
-                      </View>
-                    </View>
 
-                    <View style={styles.divider} />
+                      <View style={styles.divider} />
 
-                    {/* Tap-Out */}
-                    <View style={styles.block}>
-                      <Text style={styles.label}>Tap-Out</Text>
-                      <View style={styles.rowBetween}>
-                        <Text
-                          style={[
-                            styles.time,
-                            trip.status === "pending"
-                              ? { color: "red" }
-                              : { color: "black" },
-                          ]}
-                        >
-                          {trip.status === "pending"
-                            ? "Pending"
-                            : formatTime(trip.updated_at)}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.terminal,
-                            { fontStyle: "italic", color: "#444" },
-                          ]}
-                        >
-                          {trip.end_name}
-                        </Text>
+                      <View style={styles.block}>
+                        <Text style={styles.label}>Tap-Out</Text>
+                        <View style={styles.rowBetween}>
+                          <Text
+                            style={[
+                              styles.time,
+                              trip.status === "pending" ? { color: "red" } : { color: "black" },
+                            ]}
+                          >
+                            {trip.status === "pending" ? "Pending" : formatTime(trip.updated_at)}
+                          </Text>
+                          <Text style={styles.terminal}>{trip.end_name}</Text>
+                        </View>
                       </View>
                     </View>
                   </View>
-                </View>
-              ))
-            )}
-          </View>
+                ))}
+              </View>
+            ))
+          )}
         </ScrollView>
       )}
     </SafeAreaView>
   );
 }
 
-/* 🧩 same styles */
+/* 🎨 Styles */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
-  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
-  scrollArea: { flex: 1 },
   header: {
     backgroundColor: "#5C2928",
     padding: 20,
@@ -310,55 +265,40 @@ const styles = StyleSheet.create({
     margin: 16,
   },
   headerTitle: { fontSize: 20, fontWeight: "bold", color: "#fff" },
-  subHeader: { color: "white", fontSize: 10, fontWeight: "bold", marginTop: 5 },
-  titleIcon: { color: "white", fontSize: 28, flexDirection: "row" },
-  section: { marginTop: 0 },
+  subHeader: { color: "#fff", fontSize: 10, marginTop: 2 },
+  titleIcon: { color: "#fff", fontSize: 28 },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  scrollArea: { flex: 1 },
+  scrollContainer: { paddingHorizontal: 16 },
+  dateHeader: {
+    fontSize: 16,
+    fontWeight: "bold",
+    color: "#5C2928",
+    marginBottom: 8,
+    marginLeft: 4,
+  },
   logCard: {
     flexDirection: "row",
     backgroundColor: "#fff",
     borderRadius: 10,
     padding: 12,
-    marginBottom: 12,
+    marginBottom: 10,
     elevation: 3,
-    shadowOpacity: 0.2,
-    shadowRadius: 0.3,
   },
-  leftSection: {
-    flex: 1,
-    flexDirection: "column",
-    alignItems: "flex-start",
-    paddingRight: 12,
-  },
+  leftSection: { flex: 1, paddingRight: 12 },
+  rightSection: { flex: 1, paddingLeft: 12, borderLeftWidth: 1, borderLeftColor: "#eee" },
   row: { flexDirection: "row", alignItems: "center" },
-  avatar: { marginRight: 6 },
+  rowBetween: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   rfid: { fontWeight: "bold", fontSize: 13 },
   fare: { fontSize: 13, color: "#444" },
-  statusBox: {
-    marginTop: 14,
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    width: "100%",
-  },
+  statusBox: { marginTop: 10, paddingVertical: 6, borderRadius: 6, alignItems: "center", width: "100%" },
   pending: { backgroundColor: "red" },
-  statusText: { color: "#fff", fontWeight: "bold", fontSize: 12 },
   completed: { backgroundColor: "green" },
-  rightSection: {
-    flex: 1,
-    paddingLeft: 12,
-    borderLeftWidth: 1,
-    borderLeftColor: "#eee",
-  },
-  block: { marginBottom: 6 },
-  rowBetween: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
+  statusText: { color: "#fff", fontWeight: "bold", fontSize: 12 },
   label: { fontWeight: "bold", fontSize: 13 },
   time: { fontSize: 13, fontWeight: "500" },
-  terminal: { fontSize: 12, color: "#666" },
+  terminal: { fontSize: 12, color: "#666", fontStyle: "italic" },
   divider: { height: 1, backgroundColor: "#eee", marginVertical: 6 },
+  avatar: { marginRight: 6 },
+  block: { marginBottom: 5 },
 });
