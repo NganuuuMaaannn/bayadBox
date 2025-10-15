@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
+import { AppState } from "react-native";
 
 // 🧩 Define Trip type
 interface Trip {
@@ -188,56 +189,120 @@ export default function DriverHome() {
     );
   }, []);
 
-  /** 🔔 Realtime updates (auto refresh + landmark ready) */
+  
   useEffect(() => {
     let channel: any;
+    let appStateSubscription: any;
+    let isMounted = true;
 
-    (async () => {
-      setLoading(true);
-      await Promise.all([fetchDriver(), fetchTrips()]);
-      setLoading(false);
-
+    const initRealtime = async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // 📡 Subscribe to driver’s trips table changes
+      // 🚀 Subscribe to trip inserts & updates for this driver
       channel = supabase
         .channel("driver-trips-realtime")
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async (payload) => {
-            console.log("🆕 New trip inserted:", payload.new);
-            await fetchTrips();
+            const newTrip = payload.new as Trip;
+            console.log("🆕 New tap-in detected:", newTrip.trip_id);
+
+            // Fetch commuter’s RFID once
+            const { data: commuter } = await supabase
+              .from("commuters")
+              .select("rfid")
+              .eq("commuter_id", newTrip.commuter_id)
+              .maybeSingle();
+
+            // Add landmark names in background
+            const startName =
+              newTrip.start_lat && newTrip.start_lng
+                ? await getLandmarkName(newTrip.start_lat, newTrip.start_lng)
+                : "No Data";
+
+            // 💾 Add new trip to top (limit 3)
+            setTrips((prev) => {
+              const updated = [
+                {
+                  ...newTrip,
+                  rfid: commuter?.rfid || "Unknown",
+                  start_name: startName,
+                  end_name: "Pending",
+                },
+                ...prev,
+              ].slice(0, 3);
+              return updated;
+            });
           }
         )
         .on(
           "postgres_changes",
           { event: "UPDATE", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async (payload) => {
-            const newTrip = payload.new as Partial<Trip>;
-            console.log("🔁 Trip updated:", newTrip.status);
+            const updatedTrip = payload.new as Trip;
+            console.log("🔁 Trip updated:", updatedTrip.status);
 
-            await fetchTrips();
+            // Fetch landmarks for updated trip
+            const endName =
+              updatedTrip.end_lat && updatedTrip.end_lng
+                ? await getLandmarkName(updatedTrip.end_lat, updatedTrip.end_lng)
+                : "N/A";
 
+            // 🔄 Update only that trip in the list
+            setTrips((prev) =>
+              prev.map((t) =>
+                t.trip_id === updatedTrip.trip_id
+                  ? { ...t, ...updatedTrip, end_name: endName }
+                  : t
+              )
+            );
+
+            // 💰 Update today’s fare if newly completed
             if (
-              newTrip.status === "completed" &&
-              newTrip.fare_amount &&
-              newTrip.trip_id &&
-              !processedTrips.current.has(String(newTrip.trip_id))
+              updatedTrip.status === "completed" &&
+              updatedTrip.fare_amount &&
+              !processedTrips.current.has(updatedTrip.trip_id)
             ) {
-              processedTrips.current.add(String(newTrip.trip_id));
-              setTodayFare((prev) => prev + Number(newTrip.fare_amount));
+              processedTrips.current.add(updatedTrip.trip_id);
+              setTodayFare((prev) => prev + Number(updatedTrip.fare_amount));
             }
           }
         )
-        .subscribe();
-    })();
+        .subscribe((status) => console.log("📡 Realtime status:", status));
+    };
 
-    return () => {
+    const cleanupRealtime = () => {
       if (channel) supabase.removeChannel(channel);
     };
+
+    const setup = async () => {
+      if (!isMounted) return;
+      setLoading(true);
+      await Promise.all([fetchDriver(), fetchTrips()]);
+      await initRealtime();
+      setLoading(false);
+    };
+
+    setup();
+
+    // 🔁 Reconnect when app comes back to foreground
+    appStateSubscription = AppState.addEventListener("change", async (state) => {
+      if (state === "active") {
+        console.log("📱 App resumed — reconnecting realtime...");
+        cleanupRealtime();
+        await initRealtime();
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      cleanupRealtime();
+      appStateSubscription?.remove();
+    };
   }, []);
+
 
   /** ⏰ Time formatter */
   const formatTime = (timestamp: string) => {
@@ -328,11 +393,20 @@ export default function DriverHome() {
                     <Text style={styles.label}>Tap-Out</Text>
                     <View style={styles.rowBetween}>
                       <Text
-                        style={[styles.time, trip.status === "pending" ? { color: "red" } : { color: "black" }]}
+                        style={[
+                          styles.time,
+                          trip.status === "pending" ? { color: "black" } : { color: "black" },
+                        ]}
                       >
-                        {trip.status === "pending" ? "Pending" : formatTime(trip.updated_at)}
+                        {trip.status === "pending"
+                          ? "N/A"
+                          : formatTime(trip.updated_at)}
                       </Text>
-                      <Text style={styles.terminal}>{trip.end_name}</Text>
+                      <Text style={styles.terminal}>
+                        {trip.status === "pending"
+                          ? "N/A"
+                          : trip.end_name}
+                      </Text>
                     </View>
                   </View>
                 </View>
