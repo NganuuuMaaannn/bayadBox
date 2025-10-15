@@ -95,14 +95,6 @@ export default function TopupScreen() {
       <View style={styles.headerCard}>
         <View>
           <Text style={styles.titleText}>Top-Up History</Text>
-          <Text style={styles.titleTextdate}>
-            As of{" "}
-            {today.toLocaleDateString("default", {
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })}
-          </Text>
         </View>
         <Ionicons style={styles.titleIcon} name="card" />
       </View>
