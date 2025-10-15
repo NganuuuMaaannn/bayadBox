@@ -9,6 +9,9 @@ import indanganRoute from "../../assets/routes/indangan.json";
 import schooltestRoute from "../../assets/routes/school_test.json";
 import testRoute from "../../assets/routes/test_route.json";
 import { useKeepAwake } from "expo-keep-awake";
+import { supabase } from "@/supabase/supabaseClient";
+import Animated, { SlideInDown, SlideOutUp } from "react-native-reanimated";
+
 
 // ✅ haversine distance (km)
 function haversineDistance(coord1: any, coord2: any) {
@@ -52,6 +55,11 @@ export default function DriverMap() {
   const [mapType, setMapType] = useState<"standard" | "hybrid">("hybrid");
   const [loadingLocation, setLoadingLocation] = useState(true);
   const [isFollowing, setIsFollowing] = useState(false);
+
+  const [notification, setNotification] = useState<{ message: string; type: "in" | "out" | null }>({
+    message: "",
+    type: null,
+  });
 
   const mapRef = useRef<MapView>(null);
   const smoothHeadingRef = useRef<number | null>(null);
@@ -181,6 +189,34 @@ export default function DriverMap() {
     router.push("/(drivertabs)/drivertrip");
   };
 
+  const showNotification = (msg: string, type: "in" | "out") => {
+    setNotification({ message: msg, type });
+    setTimeout(() => setNotification({ message: "", type: null }), 3000);
+  };
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("realtime-driver-map")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "trips" },
+        (payload) => {
+          const { eventType, new: newTrip } = payload as any;
+
+          if (eventType === "INSERT") {
+            showNotification("🟢 New Tap-In detected!", "in");
+          } else if (eventType === "UPDATE" && newTrip.status === "completed") {
+            showNotification("🔵 Trip Completed!", "out");
+          }
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
   // ✅ Finish trip → push to summary
   const handleFinish = () => {
     const endTime = new Date();
@@ -270,6 +306,21 @@ export default function DriverMap() {
           <Text style={{ color: "#b71c1c" }}>{errorMsg}</Text>
         </View>
       )}
+
+      {notification.type && (
+        <Animated.View
+          entering={SlideInDown.duration(200)}
+          exiting={SlideOutUp.duration(200)}
+          style={[
+            styles.notificationBanner,
+            notification.type === "in"
+              ? styles.inBanner
+              : styles.outBanner,
+          ]}
+        >
+          <Text style={styles.notificationText}>{notification.message}</Text>
+        </Animated.View>
+      )}
     </SafeAreaView>
   );
 }
@@ -326,5 +377,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: 60,
     borderRadius: 30,
     elevation: 4,
+  },
+  notificationBanner: {
+    position: "absolute",
+    top: 40,
+    alignSelf: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
+    elevation: 5,
+    zIndex: 1000,
+  },
+  inBanner: {
+    backgroundColor: "#2e7d32", // green
+  },
+  outBanner: {
+    backgroundColor: "#1565c0", // blue
+  },
+  notificationText: {
+    color: "white",
+    fontWeight: "bold",
+    fontSize: 15,
   },
 });
