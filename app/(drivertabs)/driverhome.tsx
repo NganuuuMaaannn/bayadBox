@@ -205,15 +205,21 @@ export default function DriverHome() {
         .channel("driver-trips-realtime")
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
+          { event: "INSERT", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
+          async (payload) => {
+            console.log("🆕 New trip inserted:", payload.new);
+            await fetchTrips();
+          }
+        )
+        .on(
+          "postgres_changes",
+          { event: "UPDATE", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async (payload) => {
             const newTrip = payload.new as Partial<Trip>;
-            console.log("🔄 Trip updated:", newTrip.status);
+            console.log("🔁 Trip updated:", newTrip.status);
 
-            // 🚀 Refresh Tap-In/Out instantly
             await fetchTrips();
 
-            // 💰 If trip just completed, update today’s fare safely
             if (
               newTrip.status === "completed" &&
               newTrip.fare_amount &&
