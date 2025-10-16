@@ -10,7 +10,7 @@ import schooltestRoute from "../../assets/routes/school_test.json";
 import testRoute from "../../assets/routes/test_route.json";
 import { useKeepAwake } from "expo-keep-awake";
 import { supabase } from "@/supabase/supabaseClient";
-import Animated, { SlideInDown, SlideOutUp } from "react-native-reanimated";
+import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 
 
 // ✅ haversine distance (km)
@@ -309,7 +309,7 @@ export default function DriverMap() {
 
       {notification.type && (
         <Animated.View
-          entering={SlideInDown.duration(200)}
+          entering={SlideInUp.duration(200)}
           exiting={SlideOutUp.duration(200)}
           style={[
             styles.notificationBanner,
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   },
   notificationBanner: {
     position: "absolute",
-    top: 40,
+    top: 60,
     alignSelf: "center",
     paddingHorizontal: 20,
     paddingVertical: 10,
