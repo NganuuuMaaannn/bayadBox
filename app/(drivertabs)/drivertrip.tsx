@@ -8,7 +8,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 const ROUTES = [
   { label: "Indangan Route", value: "indangan" },
   { label: "Test Route", value: "test" },
-  { label: "Test School Route", value: "schooltest" }
 ];
 
 export default function RouteSelectScreen() {

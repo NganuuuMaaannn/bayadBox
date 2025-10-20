@@ -6,8 +6,9 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, Image } fr
 import MapView, { Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 import indanganRoute from "../../assets/routes/indangan.json";
-import schooltestRoute from "../../assets/routes/school_test.json";
-import testRoute from "../../assets/routes/test_route.json";
+import test_route_1 from "../../assets/routes/Test_Route_1.json";
+// import schooltestRoute from "../../assets/routes/school_test.json";
+// import testRoute from "../../assets/routes/Test_Route_1.json";
 import { useKeepAwake } from "expo-keep-awake";
 import { supabase } from "@/supabase/supabaseClient";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
@@ -32,8 +33,7 @@ export default function DriverMap() {
   const { routeKey } = useLocalSearchParams();
   const ROUTES = [
     { label: "Indangan Route", value: "indangan", data: indanganRoute },
-    { label: "Test Route", value: "test", data: testRoute },
-    { label: "School Test Route", value: "schooltest", data: schooltestRoute },
+    { label: "Test Route", value: "test", data: test_route_1 },
   ];
   const selectedRoute = typeof routeKey === "string" ? routeKey : ROUTES[0].value;
   const selectedRouteData = ROUTES.find((r) => r.value === selectedRoute)?.data;
@@ -60,7 +60,7 @@ export default function DriverMap() {
     message: "",
     type: null,
   });
-
+  
   const mapRef = useRef<MapView>(null);
   const smoothHeadingRef = useRef<number | null>(null);
 
