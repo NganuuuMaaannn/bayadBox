@@ -58,7 +58,15 @@
       "expo-video",
       "expo-secure-store",
       "expo-web-browser",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "isAndroidBackgroundLocationEnabled": true,
+          "locationAlwaysAndWhenInUsePermission": "Allow BayadBox to track your trip route.",
+          "locationWhenInUsePermission": "Allow BayadBox to access your location while in use."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

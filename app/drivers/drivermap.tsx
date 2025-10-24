@@ -1,8 +1,10 @@
 import * as Location from "expo-location";
+import * as TaskManager from "expo-task-manager"; // ✅ added
 import { router, useLocalSearchParams } from "expo-router";
 import { Magnetometer } from "expo-sensors";
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, Image } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View, Modal } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import MapView, { Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { SafeAreaView } from "react-native-safe-area-context";
 import indanganRoute from "../../assets/routes/indangan.json";
@@ -13,6 +15,25 @@ import { useKeepAwake } from "expo-keep-awake";
 import { supabase } from "@/supabase/supabaseClient";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 
+const LOCATION_TASK = "background-location-task";
+
+// ✅ Define background tracking task
+TaskManager.defineTask(
+  LOCATION_TASK,
+  async ({ data, error }: TaskManager.TaskManagerTaskBody<Location.LocationObject>) => {
+    if (error) {
+      console.error("Background location error:", error);
+      return;
+    }
+
+    const { locations } = data as any;
+    if (locations && locations.length > 0) {
+      const latest = locations[0].coords;
+      console.log("📍 Background location:", latest);
+      // Optional: You can save the latest coords to Supabase here if desired
+    }
+  }
+);
 
 // ✅ haversine distance (km)
 function haversineDistance(coord1: any, coord2: any) {
@@ -21,7 +42,6 @@ function haversineDistance(coord1: any, coord2: any) {
   const dLon = ((coord2.longitude - coord1.longitude) * Math.PI) / 180;
   const lat1 = (coord1.latitude * Math.PI) / 180;
   const lat2 = (coord2.latitude * Math.PI) / 180;
-
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.sin(dLon / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
@@ -49,34 +69,61 @@ export default function DriverMap() {
   const [path, setPath] = useState<{ latitude: number; longitude: number }[]>([]);
   const [distance, setDistance] = useState(0);
   const [startTime, setStartTime] = useState<Date | null>(null);
-
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [heading, setHeading] = useState<number>(0);
   const [mapType, setMapType] = useState<"standard" | "hybrid">("hybrid");
   const [loadingLocation, setLoadingLocation] = useState(true);
   const [isFollowing, setIsFollowing] = useState(false);
-
   const [notification, setNotification] = useState<{ message: string; type: "in" | "out" | null }>({
     message: "",
     type: null,
   });
-  
-  const mapRef = useRef<MapView>(null);
-  const smoothHeadingRef = useRef<number | null>(null);
 
-  // ✅ heading calculation
+  const [confirmVisible, setConfirmVisible] = useState(false);
+
   const toHeading = (x: number, y: number) => {
     let angle = Math.atan2(-x, y) * (180 / Math.PI);
     if (angle < 0) angle += 360;
     return angle;
   };
 
-  // 🔹 Location watcher (runs ONCE, not on follow toggle)
+  const mapRef = useRef<MapView>(null);
+  const smoothHeadingRef = useRef<number | null>(null);
+
+  // ✅ Add background location tracking start
+  const startBackgroundTracking = async () => {
+    const { status: fg } = await Location.requestForegroundPermissionsAsync();
+    const { status: bg } = await Location.requestBackgroundPermissionsAsync();
+    if (fg !== "granted" || bg !== "granted") {
+      setErrorMsg("Location permission not granted.");
+      return;
+    }
+
+    const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
+    if (!alreadyRunning) {
+      await Location.startLocationUpdatesAsync(LOCATION_TASK, {
+        accuracy: Location.Accuracy.BestForNavigation,
+        timeInterval: 1000, // 1s update
+        distanceInterval: 0.5, // meters
+        showsBackgroundLocationIndicator: true,
+        pausesUpdatesAutomatically: false,
+        foregroundService: {
+          notificationTitle: "BayadBox Driver Active",
+          notificationBody: "Tracking trip in background...",
+        },
+      });
+      console.log("✅ Background tracking started");
+    }
+  };
+
+  // 🔹 Location watcher (runs ONCE)
   useEffect(() => {
     let locSub: Location.LocationSubscription | null = null;
 
     (async () => {
       setLoadingLocation(true);
+      await startBackgroundTracking(); // ✅ Start background tracking
+
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
         setErrorMsg("Permission to access location was denied");
@@ -104,7 +151,7 @@ export default function DriverMap() {
           });
         }
 
-        // ✅ watch updates continuously
+        // ✅ watch updates continuously in foreground
         locSub = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.BestForNavigation,
@@ -126,7 +173,6 @@ export default function DriverMap() {
               return prev;
             });
 
-            // ✅ only recenter if follow is ON
             if (isFollowing && mapRef.current) {
               mapRef.current.animateCamera({
                 center: newCoord,
@@ -144,9 +190,9 @@ export default function DriverMap() {
     })();
 
     return () => locSub?.remove();
-  }, []); // ✅ no [isFollowing] here
+  }, []); // ✅ no design change
 
-  // 🔹 Magnetometer effect – only runs when following
+  // 🔹 Magnetometer for heading (same)
   useEffect(() => {
     let magSub: { remove: () => void } | null = null;
 
@@ -183,12 +229,7 @@ export default function DriverMap() {
     return () => magSub?.remove?.();
   }, [isFollowing, location]);
 
-  const toggleFollow = () => setIsFollowing((prev) => !prev);
-  const toggleMapType = () => setMapType((prev) => (prev === "standard" ? "hybrid" : "standard"));
-  const toggleBack = () => {
-    router.push("/(drivertabs)/drivertrip");
-  };
-
+  // 🔹 Supabase Realtime (unchanged)
   const showNotification = (msg: string, type: "in" | "out") => {
     setNotification({ message: msg, type });
     setTimeout(() => setNotification({ message: "", type: null }), 3000);
@@ -217,8 +258,16 @@ export default function DriverMap() {
     };
   }, []);
 
-  // ✅ Finish trip → push to summary
+  // ✅ Finish trip
   const handleFinish = () => {
+    setConfirmVisible(true); // show confirmation modal
+  };
+
+  const confirmFinishTrip = async () => {
+    setConfirmVisible(false);
+    await Location.stopLocationUpdatesAsync("background-location-task");
+    await AsyncStorage.removeItem("tripActive"); // ✅ reset trip flag
+
     const endTime = new Date();
     const durationMin = Math.round(
       (endTime.getTime() - (startTime?.getTime() ?? endTime.getTime())) / 60000
@@ -235,6 +284,11 @@ export default function DriverMap() {
     });
   };
 
+  const toggleFollow = () => setIsFollowing((prev) => !prev);
+  const toggleMapType = () => setMapType((prev) => (prev === "standard" ? "hybrid" : "standard"));
+  const toggleBack = () => router.push("/(drivertabs)/drivertrip");
+
+  // ✅ UI (unchanged)
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.mapContainer}>
@@ -321,6 +375,34 @@ export default function DriverMap() {
           <Text style={styles.notificationText}>{notification.message}</Text>
         </Animated.View>
       )}
+
+      {/* ✅ Confirmation Modal */}
+      <Modal
+        visible={confirmVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalBox}>
+            <Text style={styles.modalText}>Are you sure you want to finish this trip?</Text>
+            <View style={styles.modalButtons}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: "green" }]}
+                onPress={confirmFinishTrip}
+              >
+                <Text style={{ color: "white", fontWeight: "bold" }}>Yes</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: "#5C2928" }]}
+                onPress={() => setConfirmVisible(false)}
+              >
+                <Text style={{ color: "white", fontWeight: "bold" }}>No</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -388,15 +470,40 @@ const styles = StyleSheet.create({
     elevation: 5,
     zIndex: 1000,
   },
-  inBanner: {
-    backgroundColor: "#2e7d32", // green
+  inBanner: { backgroundColor: "#2e7d32" },
+  outBanner: { backgroundColor: "#1565c0" },
+  notificationText: { color: "white", fontWeight: "bold", fontSize: 15 },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  outBanner: {
-    backgroundColor: "#1565c0", // blue
+  modalBox: {
+    backgroundColor: "white",
+    borderRadius: 12,
+    padding: 20,
+    width: "80%",
+    alignItems: "center",
+    elevation: 5,
   },
-  notificationText: {
-    color: "white",
-    fontWeight: "bold",
-    fontSize: 15,
+  modalText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#333",
+    textAlign: "center",
+    marginBottom: 20,
+  },
+  modalButtons: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    width: "80%",
+  },
+  modalBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    marginHorizontal: 5,
+    alignItems: "center",
   },
 });

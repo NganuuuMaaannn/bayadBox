@@ -1,9 +1,10 @@
 import { Entypo } from "@expo/vector-icons";
 import { Picker } from "@react-native-picker/picker";
 import { router } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage"; // ✅ added
 
 const ROUTES = [
   { label: "Indangan Route", value: "indangan" },
@@ -12,13 +13,23 @@ const ROUTES = [
 
 export default function RouteSelectScreen() {
   const [selectedRoute, setSelectedRoute] = useState(ROUTES[0].value);
-  const [tripStarted, setTripStarted] = useState(false);
+  const [tripActive, setTripActive] = useState(false);
 
-  const handleStart = () => {
-    setTripStarted(true);
+  // ✅ Check stored trip status
+  useEffect(() => {
+    const checkTripStatus = async () => {
+      const status = await AsyncStorage.getItem("tripActive");
+      setTripActive(status === "true");
+    };
+    checkTripStatus();
+  }, []);
+
+  // ✅ Start or Resume trip
+  const handleStartOrResume = async () => {
+    await AsyncStorage.setItem("tripActive", "true"); // mark as active
     router.push({
       pathname: "/drivers/drivermap",
-      params: { routeKey: selectedRoute, tripActive: "true" }
+      params: { routeKey: selectedRoute },
     });
   };
 
@@ -34,13 +45,15 @@ export default function RouteSelectScreen() {
           selectedValue={selectedRoute}
           onValueChange={setSelectedRoute}
           style={styles.picker}
+          enabled={!tripActive} // prevent changing route if trip active
         >
           {ROUTES.map((route) => (
             <Picker.Item key={route.value} label={route.label} value={route.value} />
           ))}
         </Picker>
-        <TouchableOpacity style={styles.rfidButton} onPress={handleStart}>
-          <Text style={styles.buttonText}>{tripStarted ? "Trip Started" : "Start"}</Text>
+
+        <TouchableOpacity style={styles.rfidButton} onPress={handleStartOrResume}>
+          <Text style={styles.buttonText}>{tripActive ? "Resume" : "Start"}</Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
@@ -58,30 +71,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
-  headerTitle: { 
-    fontSize: 20, 
-    fontWeight: "bold", 
-    color: "#fff" 
-  },
-  titleIcon: { 
-    color: "white", 
-    fontSize: 28 
-  },
-  selectRoute: { 
-    flex: 1, 
-    margin: 12,
-    marginTop: 50,
-  },
-  title: { 
-    fontSize: 24, 
-    fontWeight: "bold", 
-    marginBottom: 20 
-  },
-  picker: { 
-    width: '100%', 
-    marginBottom: 20,
-     
-  },
+  headerTitle: { fontSize: 20, fontWeight: "bold", color: "#fff" },
+  titleIcon: { color: "white", fontSize: 28 },
+  selectRoute: { flex: 1, margin: 12, marginTop: 50 },
+  title: { fontSize: 24, fontWeight: "bold", marginBottom: 20 },
+  picker: { width: "100%", marginBottom: 20 },
   rfidButton: {
     backgroundColor: "#5C2928",
     paddingVertical: 16,
@@ -95,11 +89,5 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  buttonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  }
+  buttonText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });
-
-
