@@ -69,7 +69,6 @@ export default function DriverMap() {
     return angle;
   };
 
-  // 🔹 Location watcher (runs ONCE)
   useEffect(() => {
     let locSub: Location.LocationSubscription | null = null;
 
