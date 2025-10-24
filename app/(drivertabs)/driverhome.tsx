@@ -189,7 +189,7 @@ export default function DriverHome() {
     );
   }, []);
 
-  
+
   useEffect(() => {
     let channel: any;
     let appStateSubscription: any;
@@ -383,7 +383,9 @@ export default function DriverHome() {
                     <Text style={styles.label}>Tap-In</Text>
                     <View style={styles.rowBetween}>
                       <Text style={styles.time}>{formatTime(trip.created_at)}</Text>
-                      <Text style={styles.terminal}>{trip.start_name}</Text>
+                      <Text style={styles.terminal} numberOfLines={1} ellipsizeMode="tail">
+                        {trip.start_name}
+                      </Text>
                     </View>
                   </View>
 
@@ -402,7 +404,7 @@ export default function DriverHome() {
                           ? "N/A"
                           : formatTime(trip.updated_at)}
                       </Text>
-                      <Text style={styles.terminal}>
+                      <Text style={styles.terminal} numberOfLines={1} ellipsizeMode="tail">
                         {trip.status === "pending"
                           ? "N/A"
                           : trip.end_name}
@@ -486,7 +488,13 @@ const styles = StyleSheet.create({
   statusText: { color: "#fff", fontWeight: "bold", fontSize: 12 },
   label: { fontWeight: "bold", fontSize: 13 },
   time: { fontSize: 13, fontWeight: "500" },
-  terminal: { fontSize: 12, color: "#666", fontStyle: "italic" },
+  terminal: {
+    fontSize: 12,
+    color: "#666",
+    fontStyle: "italic",
+    flexShrink: 1,
+    maxWidth: "60%",
+  },
   divider: { height: 1, backgroundColor: "#eee", marginVertical: 6 },
   summaryRow: { flexDirection: "row", gap: 10 },
   summaryCard: { flex: 1, backgroundColor: "#fff", borderRadius: 10, padding: 12, elevation: 3, marginBottom: 12 },

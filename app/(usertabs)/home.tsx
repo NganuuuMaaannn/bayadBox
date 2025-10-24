@@ -49,7 +49,7 @@ export default function HomeScreen() {
   const landmarkCache = useRef(new Map<string, string>()).current;
 
   /** 🌍 Reverse geocode */
-  const getLandmarkName = async (lat: number, lng: number) => {
+  const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
     try {
@@ -57,19 +57,13 @@ export default function HomeScreen() {
         `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
         { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
       );
-      if (!res.ok) return `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+      if (!res.ok) return "Unknown";
       const data = await res.json();
-      const name =
-        data.address?.suburb ||
-        data.address?.village ||
-        data.address?.town ||
-        data.address?.road ||
-        data.display_name?.split(",")[0] ||
-        `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+      const name = data.display_name?.split(",")[0] || "Unknown";
       landmarkCache.set(key, name);
       return name;
     } catch {
-      return `${lat.toFixed(3)}, ${lng.toFixed(3)}`;
+      return "Unknown";
     }
   };
 
