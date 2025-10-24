@@ -12,7 +12,6 @@ import { useKeepAwake } from "expo-keep-awake";
 import { supabase } from "@/supabase/supabaseClient";
 import Animated, { SlideInUp, SlideOutUp } from "react-native-reanimated";
 
-
 // ✅ haversine distance (km)
 function haversineDistance(coord1: any, coord2: any) {
   const R = 6371;
@@ -64,14 +63,13 @@ export default function DriverMap() {
   const mapRef = useRef<MapView>(null);
   const smoothHeadingRef = useRef<number | null>(null);
 
-  // ✅ heading calculation
   const toHeading = (x: number, y: number) => {
     let angle = Math.atan2(-x, y) * (180 / Math.PI);
     if (angle < 0) angle += 360;
     return angle;
   };
 
-  // 🔹 Location watcher (runs ONCE, not on follow toggle)
+  // 🔹 Location watcher (runs ONCE)
   useEffect(() => {
     let locSub: Location.LocationSubscription | null = null;
 
@@ -95,29 +93,27 @@ export default function DriverMap() {
 
         if (mapRef.current) {
           mapRef.current.animateCamera({
-            center: {
-              latitude: current.coords.latitude,
-              longitude: current.coords.longitude,
-            },
+            center: { latitude: current.coords.latitude, longitude: current.coords.longitude },
             pitch: 45,
             zoom: 17,
           });
         }
 
-        // ✅ watch updates continuously
+        // ✅ Continuous GPS tracking + live DB update
         locSub = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.BestForNavigation,
             timeInterval: 1000,
             distanceInterval: 0.5,
           },
-          (loc) => {
+          async (loc) => {
             const newCoord = { latitude: loc.coords.latitude, longitude: loc.coords.longitude };
             setLocation(loc.coords);
+
+            // Update travel distance
             setPath((prev) => {
               if (prev.length === 0) return [newCoord];
               const last = prev[prev.length - 1];
-
               const d = haversineDistance(last, newCoord);
               if (d > 0.005) {
                 setDistance((dist) => dist + d);
@@ -126,7 +122,17 @@ export default function DriverMap() {
               return prev;
             });
 
-            // ✅ only recenter if follow is ON
+            // ✅ ONLY ADDITION: Send location to database
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+              await supabase.from("driver_location").upsert({
+                driver_id: user.id,
+                lat: loc.coords.latitude,
+                lng: loc.coords.longitude,
+                updated_at: new Date().toISOString()
+              });
+            }
+
             if (isFollowing && mapRef.current) {
               mapRef.current.animateCamera({
                 center: newCoord,
@@ -144,9 +150,9 @@ export default function DriverMap() {
     })();
 
     return () => locSub?.remove();
-  }, []); // ✅ no [isFollowing] here
+  }, []);
 
-  // 🔹 Magnetometer effect – only runs when following
+  // Magnetometer follow rotation
   useEffect(() => {
     let magSub: { remove: () => void } | null = null;
 
@@ -185,9 +191,7 @@ export default function DriverMap() {
 
   const toggleFollow = () => setIsFollowing((prev) => !prev);
   const toggleMapType = () => setMapType((prev) => (prev === "standard" ? "hybrid" : "standard"));
-  const toggleBack = () => {
-    router.push("/(drivertabs)/drivertrip");
-  };
+  const toggleBack = () => router.push("/(drivertabs)/drivertrip");
 
   const showNotification = (msg: string, type: "in" | "out") => {
     setNotification({ message: msg, type });
@@ -202,7 +206,7 @@ export default function DriverMap() {
         { event: "*", schema: "public", table: "trips" },
         (payload) => {
           const { eventType, new: newTrip } = payload as any;
-
+  
           if (eventType === "INSERT") {
             showNotification("🟢 New Tap-In detected!", "in");
           } else if (eventType === "UPDATE" && newTrip.status === "completed") {
@@ -211,13 +215,16 @@ export default function DriverMap() {
         }
       )
       .subscribe();
-
+  
     return () => {
-      supabase.removeChannel(channel);
+      try {
+        supabase.removeChannel(channel);
+      } catch (err) {
+        console.log("⚠️ Cleanup error:", err);
+      }
     };
   }, []);
-
-  // ✅ Finish trip → push to summary
+  
   const handleFinish = () => {
     const endTime = new Date();
     const durationMin = Math.round(
@@ -271,7 +278,6 @@ export default function DriverMap() {
 
       {!loadingLocation && (
         <>
-          {/* Distance overlay */}
           <View style={styles.distanceOverlay}>
             <Text style={styles.distanceText}>Distance: {distance.toFixed(2)} km</Text>
           </View>
@@ -313,9 +319,7 @@ export default function DriverMap() {
           exiting={SlideOutUp.duration(200)}
           style={[
             styles.notificationBanner,
-            notification.type === "in"
-              ? styles.inBanner
-              : styles.outBanner,
+            notification.type === "in" ? styles.inBanner : styles.outBanner,
           ]}
         >
           <Text style={styles.notificationText}>{notification.message}</Text>
@@ -388,15 +392,7 @@ const styles = StyleSheet.create({
     elevation: 5,
     zIndex: 1000,
   },
-  inBanner: {
-    backgroundColor: "#2e7d32", // green
-  },
-  outBanner: {
-    backgroundColor: "#1565c0", // blue
-  },
-  notificationText: {
-    color: "white",
-    fontWeight: "bold",
-    fontSize: 15,
-  },
+  inBanner: { backgroundColor: "#2e7d32" },
+  outBanner: { backgroundColor: "#1565c0" },
+  notificationText: { color: "white", fontWeight: "bold", fontSize: 15 },
 });
