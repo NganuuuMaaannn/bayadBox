@@ -257,6 +257,18 @@ export default function DriverProfile() {
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>
 
+        {/* Fare Table */}
+        <TouchableOpacity 
+          style={styles.card}
+          onPress={() => router.push("/drivers/ltfrbTable")}
+        >
+          <View style={styles.cardRow}>
+            <Ionicons name="document-text-outline" size={20} color="#5C2928" />
+            <Text style={styles.cardText}>LTFRB Fare Table</Text>
+          </View>
+          <Ionicons name="chevron-down" size={18} color="#5C2928" />
+        </TouchableOpacity>
+
         {/* Terms */}
         <TouchableOpacity 
           style={styles.card}
