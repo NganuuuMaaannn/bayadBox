@@ -21,7 +21,7 @@ export default function EditProfileScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const insets = useSafeAreaInsets();
 
-  /** 🔁 Fetch user data from Supabase */
+  /** Fetch user data from Supabase */
   const fetchUser = useCallback(async () => {
     try {
       setLoading(true);

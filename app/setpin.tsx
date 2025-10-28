@@ -1,4 +1,3 @@
-// screens/SetPin.tsx
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -18,8 +17,8 @@ import AnimatedSuccessModal from "../components/AnimatedSuccessModal";
 import { supabase } from "../supabase/supabaseClient";
 
 export default function SetPinScreen() {
-  const [step, setStep] = useState<"current" | "new">("new"); // flow control
-  const [pinInput, setPinInput] = useState(""); // current input buffer
+  const [step, setStep] = useState<"current" | "new">("new"); 
+  const [pinInput, setPinInput] = useState("");
   const [storedPin, setStoredPin] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });

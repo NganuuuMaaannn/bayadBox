@@ -18,7 +18,7 @@ export default function CommuterQrCodeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const insets = useSafeAreaInsets();
 
-  /** 🔹 Fetch RFID UID from Supabase */
+  /** Fetch RFID UID from Supabase */
   const fetchRfid = async () => {
     try {
       setLoading(true);
@@ -34,7 +34,7 @@ export default function CommuterQrCodeScreen() {
       if (error) throw error;
       setRfidUID(data?.rfid || null);
     } catch (err) {
-      console.error("❌ Error fetching RFID:", err);
+      console.error("Error fetching RFID:", err);
       setRfidUID(null);
     } finally {
       setLoading(false);
@@ -45,13 +45,13 @@ export default function CommuterQrCodeScreen() {
     fetchRfid();
   }, []);
 
-  /** 🔁 Pull-to-refresh handler */
+  /* Pull-to-refresh handler */
   const onRefresh = useCallback(async () => {
     try {
       setRefreshing(true);
       await fetchRfid();
     } catch (err) {
-      console.error("❌ Refresh failed:", err);
+      console.error("Refresh failed:", err);
     } finally {
       setRefreshing(false);
     }
@@ -120,7 +120,6 @@ export default function CommuterQrCodeScreen() {
   );
 }
 
-/** 🎨 Styles */
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
@@ -147,7 +146,7 @@ const styles = StyleSheet.create({
   },
   instruction: {
     textAlign: "center",
-    marginTop: 10, // ✅ fixed spacing (was too big before)
+    marginTop: 10,
     fontSize: 18,
     fontWeight: "500",
     color: "#000",

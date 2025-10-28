@@ -30,7 +30,7 @@ export default function TopUpScreen() {
 
   const quickAmounts = [50, 100, 200, 500];
 
-  /** 🧾 Load current balance */
+  /** Load current balance */
   const loadBalance = async () => {
     const {
       data: { user },
@@ -48,7 +48,7 @@ export default function TopUpScreen() {
     loadBalance();
   }, []);
 
-  /** 💰 Start PayMongo checkout */
+  /** Start PayMongo checkout */
   const handlePay = async () => {
     if (!amount || !selectedMethod) {
       setErrorModal({
@@ -97,11 +97,11 @@ export default function TopUpScreen() {
     }
   };
 
-  /** 🌐 Detect payment success or failure */
+  /** Detect payment success or failure */
   const handleNavChange = (event: any) => {
     const url = event.url;
     if (url.includes("success")) {
-      console.log("✅ Payment successful!");
+      console.log("Payment successful!");
       setShowWebView(false);
       setCheckoutUrl(null);
 
@@ -110,11 +110,11 @@ export default function TopUpScreen() {
         try {
           await loadBalance();
         } catch (err) {
-          console.error("❌ Error reloading balance:", err);
+          console.error("Error reloading balance:", err);
         }
       }, 1000);
     } else if (url.includes("failed")) {
-      console.log("❌ Payment failed!");
+      console.log("Payment failed!");
       setShowWebView(false);
       setCheckoutUrl(null);
       setErrorModal({
@@ -124,7 +124,7 @@ export default function TopUpScreen() {
     }
   };
 
-  /** 🌍 WebView for PayMongo */
+  /** WebView for PayMongo */
   if (showWebView && checkoutUrl) {
     return (
       <SafeAreaView style={{ flex: 1 }}>
@@ -137,7 +137,7 @@ export default function TopUpScreen() {
     );
   }
 
-  /** 💳 Main UI */
+  /** Main UI */
   return (
     <SafeAreaView style={[styles.safeArea, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}>
       <AnimatedErrorModal

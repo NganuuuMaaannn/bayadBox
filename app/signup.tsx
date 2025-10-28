@@ -43,7 +43,7 @@ export default function SignUpScreen() {
   const router = useRouter();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  /** 🧩 Pick ID image */
+  /** Pick ID image */
   const pickImage = async () => {
     const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permissionResult.granted) {
@@ -66,7 +66,7 @@ export default function SignUpScreen() {
     }
   };
 
-  /** 🧩 Handle Sign Up */
+  /** Handle Sign Up */
   const handleSignUp = async () => {
     try {
       if (loading) return;
@@ -100,7 +100,7 @@ export default function SignUpScreen() {
 
       setLoading(true);
 
-      // 1️⃣ Create auth account
+      // Create auth account
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
@@ -112,12 +112,12 @@ export default function SignUpScreen() {
 
       const userId = signUpData.user.id;
 
-      // 2️⃣ Save tokens
+      // Save tokens
       const { access_token, refresh_token } = signUpData.session;
       await SecureStore.setItemAsync("access_token", access_token);
       await SecureStore.setItemAsync("refresh_token", refresh_token);
 
-      // 3️⃣ Upload ID image if any
+      // Upload ID image if any
       let idImageUrl: string | null = null;
       if (idImage) {
         const fileExt = idImage.split(".").pop()?.toLowerCase() || "jpg";
@@ -137,7 +137,7 @@ export default function SignUpScreen() {
         idImageUrl = publicUrl.publicUrl;
       }
 
-      // 4️⃣ Create commuter record with is_verified=false
+      // Create commuter record with is_verified=false
       const { error: insertError } = await supabase.from("commuters").insert([
         {
           commuter_id: userId,
@@ -152,13 +152,13 @@ export default function SignUpScreen() {
 
       if (insertError) throw insertError;
 
-      // 5️⃣ Show success
+      // Show success
       setSuccessModal({
         visible: true,
         message: "Account created successfully. Waiting for admin verification.",
       });
     } catch (err) {
-      console.error("❌ signup error:", err);
+      console.error("signup error:", err);
       setErrorModal({
         visible: true,
         message: err instanceof Error ? err.message : "Something went wrong.",

@@ -1,4 +1,3 @@
-// screens/Login.tsx
 import { useRouter, type Href } from "expo-router";
 import React, { useState } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
@@ -42,11 +41,11 @@ export default function LoginScreen() {
       }
 
       if (userId && userEmail) {
-        /** ✅ Check Commuter Account */
+        /** Check Commuter Account */
         const { data: commuterRow, error: commuterError } = await supabase
           .from("commuters")
           .select("commuter_id, is_verified")
-          .eq("email", userEmail) // ✅ email instead of commuter_id
+          .eq("email", userEmail) // email instead of commuter_id
           .maybeSingle();
 
         if (commuterError) throw commuterError;
@@ -61,7 +60,7 @@ export default function LoginScreen() {
           }
         }
 
-        /** ✅ Check Driver Account */
+        /** Check Driver Account */
         const { data: driverRow, error: driverError } = await supabase
           .from("drivers")
           .select("driver_id, is_verified")
@@ -81,7 +80,7 @@ export default function LoginScreen() {
         }
       }
     } catch (err) {
-      console.log("❌ signin error:", err);
+      console.log("signin error:", err);
       if (err instanceof Error) {
         if (err.message.includes("Invalid login credentials")) {
           setErrorMessage("Incorrect email or password. Please try again.");

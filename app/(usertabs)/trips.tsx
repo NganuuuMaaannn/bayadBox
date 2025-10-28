@@ -37,7 +37,7 @@ export default function TripHistoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const landmarkCache = useRef(new Map<string, string>()).current;
 
-  /** 🌍 Reverse geocode (cached) */
+  /** Reverse geocode (cached) */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
@@ -56,7 +56,7 @@ export default function TripHistoryScreen() {
     }
   };
 
-  /** 🚖 Fetch commuter's trips + landmarks */
+  /** Fetch commuter's trips + landmarks */
   const fetchTrips = useCallback(async () => {
     try {
       setLoading(true);
@@ -71,7 +71,7 @@ export default function TripHistoryScreen() {
 
       if (error || !tripData) return setTripsByDate({});
 
-      // 🧩 Group trips by date
+      // Group trips by date
       const groupByDate = (trips: Trip[]) => {
         const grouped: Record<string, Trip[]> = {};
         for (const trip of trips) {
@@ -109,13 +109,13 @@ export default function TripHistoryScreen() {
         }
       });
     } catch (err) {
-      console.error("❌ Fetch trips failed:", err);
+      console.error("Fetch trips failed:", err);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  /** 🔁 Realtime updates */
+  /** Realtime updates */
   useEffect(() => {
     let channel: any;
     (async () => {
@@ -128,7 +128,7 @@ export default function TripHistoryScreen() {
           "postgres_changes",
           { event: "*", schema: "public", table: "trips", filter: `commuter_id=eq.${user.id}` },
           async () => {
-            console.log("🟢 Realtime trip update detected");
+            console.log("Realtime trip update detected");
             await fetchTrips();
           }
         )
@@ -139,7 +139,7 @@ export default function TripHistoryScreen() {
     };
   }, [fetchTrips]);
 
-  /** 🧾 Manual refresh */
+  /** Manual refresh */
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await fetchTrips();
@@ -152,7 +152,7 @@ export default function TripHistoryScreen() {
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
-  /** 🌈 Animated landmark text */
+  /* Animated landmark text */
   const AnimatedLandmark = ({ text }: { text: string }) => {
     const fadeAnim = useRef(new Animated.Value(0)).current;
     useEffect(() => {
@@ -186,7 +186,7 @@ export default function TripHistoryScreen() {
           contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
         >
           {Object.keys(tripsByDate).length === 0 ? (
-            // ✅ Empty State (No Top-Up)
+            // Empty State (No Top-Up)
             <View style={styles.emptyContainer}>
               <Ionicons name="cash-outline" size={70} color="#5C2928" />
               <Text style={styles.emptyTitle}>No Trips Made Yet</Text>
@@ -242,7 +242,6 @@ export default function TripHistoryScreen() {
   );
 }
 
-/* 🎨 Styles */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   header: {

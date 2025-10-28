@@ -40,7 +40,7 @@ export default function DriverTapInTapOut() {
   const [refreshing, setRefreshing] = useState(false);
   const landmarkCache = new Map<string, string>();
 
-  /** 🌍 Reverse geocode (cached) */
+  /** Reverse geocode (cached) */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
@@ -59,16 +59,16 @@ export default function DriverTapInTapOut() {
     }
   };
 
-  /** 🚖 Fetch driver's trips + RFID + landmarks */
+  /** Fetch driver's trips + RFID + landmarks */
   const fetchTrips = useCallback(async () => {
     try {
       setLoading(true);
 
-      // ✅ Get logged-in driver
+      // Get logged-in driver
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // ✅ Fetch trips (limit to 10 for speed)
+      // Fetch trips (limit to 10 for speed)
       const { data: tripData, error } = await supabase
         .from("trips")
         .select("*", { count: "exact" })
@@ -77,14 +77,14 @@ export default function DriverTapInTapOut() {
 
       if (error || !tripData) return setTripsByDate({});
 
-      // ✅ Fetch commuter RFIDs
+      // Fetch commuter RFIDs
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
         .from("commuters")
         .select("commuter_id, rfid")
         .in("commuter_id", commuterIds);
 
-      // 🧩 Helper: group trips by date
+      // Helper: group trips by date
       const groupByDate = (trips: any[]) => {
         const grouped: Record<string, TripWithRFID[]> = {};
         for (const trip of trips) {
@@ -99,10 +99,8 @@ export default function DriverTapInTapOut() {
         return grouped;
       };
 
-      // ✅ 1. Show raw trips instantly (no geocoding yet)
       setTripsByDate(groupByDate(tripData));
 
-      // ✅ 2. Start resolving landmark names in the background
       tripData.forEach(async (trip) => {
         const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
         trip.rfid = commuter?.rfid || "Unknown";
@@ -118,13 +116,13 @@ export default function DriverTapInTapOut() {
         setTripsByDate((prev) => ({ ...groupByDate(tripData) }));
       });
     } catch (err) {
-      console.error("❌ Fetch trips failed:", err);
+      console.error("Fetch trips failed:", err);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  /** 🔁 Realtime updates */
+  /** Realtime updates */
   useEffect(() => {
     let channel: any;
     (async () => {
@@ -137,7 +135,7 @@ export default function DriverTapInTapOut() {
           "postgres_changes",
           { event: "*", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async () => {
-            console.log("🟢 Trip realtime update detected");
+            console.log("Trip realtime update detected");
             await fetchTrips();
           }
         )
@@ -148,7 +146,7 @@ export default function DriverTapInTapOut() {
     };
   }, [fetchTrips]);
 
-  /** 🧾 Manual refresh */
+  /** Manual refresh */
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await fetchTrips();
@@ -188,7 +186,7 @@ export default function DriverTapInTapOut() {
           ) : (
             Object.entries(tripsByDate).map(([date, dayTrips]) => (
               <View key={date} style={{ marginBottom: 18 }}>
-                {/* 📅 Date Header */}
+                {/* Date Header */}
                 <Text style={styles.dateHeader}>{date}</Text>
 
                 {dayTrips.map((trip, index) => (
@@ -256,7 +254,6 @@ export default function DriverTapInTapOut() {
   );
 }
 
-/* 🎨 Styles */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   header: {

@@ -48,7 +48,7 @@ export default function HomeScreen() {
   const [loadingTrips, setLoadingTrips] = useState(true);
   const landmarkCache = useRef(new Map<string, string>()).current;
 
-  /** 🌍 Reverse geocode */
+  /** Reverse geocode */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
@@ -67,7 +67,7 @@ export default function HomeScreen() {
     }
   };
 
-  /** 💰 Load balance + top-ups */
+  /** Load balance + top-ups */
   const loadTopUps = async () => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
@@ -96,7 +96,7 @@ export default function HomeScreen() {
       );
   };
 
-  /** 🚖 Load 5 most recent trips */
+  /** Load 5 most recent trips */
   const loadTrips = async () => {
     try {
       setLoadingTrips(true);
@@ -152,7 +152,7 @@ export default function HomeScreen() {
     }
   };
 
-  /** 🧾 Manual refresh */
+  /** Manual refresh */
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await Promise.all([loadTopUps(), loadTrips()]);
@@ -189,7 +189,7 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* 💳 Balance Card */}
+      {/* Balance Card */}
       <View style={styles.balanceCard}>
         <View>
           <Text style={styles.balanceLabel}>RFID BALANCE</Text>
@@ -204,7 +204,7 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* 🧾 Scroll Content */}
+      {/* Scroll Content */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[
@@ -215,7 +215,7 @@ export default function HomeScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" />
         }
       >
-        {/* 🔹 Top-Up History */}
+        {/* Top-Up History */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.topUpTitle}>TOP-UP HISTORY</Text>
@@ -240,7 +240,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* 🚖 Trip History (same as TripHistoryScreen but limited) */}
+        {/* Trip History (same as TripHistoryScreen but limited) */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.tripTitle}>TRIP HISTORY</Text>
@@ -310,7 +310,6 @@ export default function HomeScreen() {
   );
 }
 
-/* 🎨 Styles */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   headerTitle: { fontSize: 20, fontWeight: "bold", color: "#fff" },
