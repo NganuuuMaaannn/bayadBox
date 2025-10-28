@@ -10,12 +10,12 @@ import {
   View,
   Alert,
   RefreshControl,
+  Modal,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
 import { AppState } from "react-native";
 
-// 🧩 Define Trip type
 interface Trip {
   trip_id: string;
   commuter_id: string;
@@ -46,8 +46,56 @@ export default function DriverHome() {
   const [todayFare, setTodayFare] = useState<number>(0);
   const landmarkCache = new Map<string, string>();
   const processedTrips = useRef(new Set<string>());
+  const [iotStatus, setIotStatus] = useState<"unknown" | "online" | "offline">("unknown");
+  const [showIotModal, setShowIotModal] = useState(false);
 
-  /** 🌍 Reverse geocode with caching */
+  useEffect(() => {
+    let channel: any;
+
+    const subscribeToDeviceStatus = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      const { data: deviceStatus } = await supabase
+        .from("device_status")
+        .select("status")
+        .eq("driver_id", user.id)
+        .maybeSingle();
+
+      if (deviceStatus) {
+        setIotStatus(deviceStatus.status);
+        setShowIotModal(deviceStatus.status === "offline");
+      } else {
+        setIotStatus("offline");
+      }
+
+      channel = supabase
+        .channel("device-status-realtime")
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "device_status",
+            filter: `driver_id=eq.${user.id}`,
+          },
+          (payload) => {
+            const newStatus = payload.new.status;
+            setIotStatus(newStatus);
+            setShowIotModal(newStatus === "offline");
+          }
+        )
+        .subscribe();
+    };
+
+    subscribeToDeviceStatus();
+
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+  }, []);
+
+  /** Reverse geocode with caching */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
@@ -66,7 +114,7 @@ export default function DriverHome() {
     }
   };
 
-  /** 👤 Fetch driver profile */
+  /** Fetch driver profile */
   const fetchDriver = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -81,21 +129,18 @@ export default function DriverHome() {
       if (error) throw error;
       setUserData(data);
     } catch (err) {
-      console.error("❌ Error fetching driver:", err);
+      console.error("Error fetching driver:", err);
       Alert.alert("Error", "Could not load driver profile.");
     }
   };
 
-  /** 🚖 Fetch trips + calculate fare */
   const [dailyFares, setDailyFares] = useState<Record<string, { totalFare: number; commuters: string[] }>>({});
 
-  /** 🚖 Fetch trips + daily fares + landmarks (optimized for speed) */
   const fetchTrips = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // ✅ Fetch only the latest 20 trips for performance
       const { data: tripData, error } = await supabase
         .from("trips")
         .select("*")
@@ -110,14 +155,12 @@ export default function DriverHome() {
         return;
       }
 
-      // ✅ Fetch commuters (for RFIDs)
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
         .from("commuters")
         .select("commuter_id, rfid")
         .in("commuter_id", commuterIds);
 
-      // ⚡ Show immediately while resolving landmarks later
       const initialTrips = tripData.slice(0, 3).map((trip) => {
         const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
         return {
@@ -130,7 +173,6 @@ export default function DriverHome() {
 
       setTrips(initialTrips);
 
-      // 🚀 Resolve landmarks in the background
       const withLandmarks = await Promise.all(
         initialTrips.map(async (trip) => {
           const startName =
@@ -145,10 +187,8 @@ export default function DriverHome() {
         })
       );
 
-      // ✅ Update trips once landmarks are fetched
       setTrips(withLandmarks);
 
-      // 🎯 Group for summary
       const grouped: Record<string, { totalFare: number; commuters: string[] }> = {};
       for (const trip of tripData) {
         const dateKey = new Date(trip.created_at).toLocaleDateString();
@@ -163,7 +203,6 @@ export default function DriverHome() {
         }
       }
 
-      // ✅ Keep only latest 3 days
       const sortedDates = Object.keys(grouped)
         .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
         .slice(0, 3);
@@ -173,15 +212,13 @@ export default function DriverHome() {
 
       setDailyFares(limitedFares);
 
-      // ✅ Update today's fare
       const todayKey = new Date().toLocaleDateString();
       setTodayFare(grouped[todayKey]?.totalFare || 0);
     } catch (err) {
-      console.error("❌ Error fetching trips:", err);
+      console.error("Error fetching trips:", err);
     }
   };
 
-  /** 🔁 Pull-to-refresh */
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     Promise.all([fetchDriver(), fetchTrips()]).finally(() =>
@@ -199,7 +236,6 @@ export default function DriverHome() {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // 🚀 Subscribe to trip inserts & updates for this driver
       channel = supabase
         .channel("driver-trips-realtime")
         .on(
@@ -207,22 +243,19 @@ export default function DriverHome() {
           { event: "INSERT", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async (payload) => {
             const newTrip = payload.new as Trip;
-            console.log("🆕 New tap-in detected:", newTrip.trip_id);
+            console.log("New tap-in detected:", newTrip.trip_id);
 
-            // Fetch commuter’s RFID once
             const { data: commuter } = await supabase
               .from("commuters")
               .select("rfid")
               .eq("commuter_id", newTrip.commuter_id)
               .maybeSingle();
 
-            // Add landmark names in background
             const startName =
               newTrip.start_lat && newTrip.start_lng
                 ? await getLandmarkName(newTrip.start_lat, newTrip.start_lng)
                 : "No Data";
 
-            // 💾 Add new trip to top (limit 3)
             setTrips((prev) => {
               const updated = [
                 {
@@ -242,15 +275,13 @@ export default function DriverHome() {
           { event: "UPDATE", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async (payload) => {
             const updatedTrip = payload.new as Trip;
-            console.log("🔁 Trip updated:", updatedTrip.status);
+            console.log("Trip updated:", updatedTrip.status);
 
-            // Fetch landmarks for updated trip
             const endName =
               updatedTrip.end_lat && updatedTrip.end_lng
                 ? await getLandmarkName(updatedTrip.end_lat, updatedTrip.end_lng)
                 : "N/A";
 
-            // 🔄 Update only that trip in the list
             setTrips((prev) =>
               prev.map((t) =>
                 t.trip_id === updatedTrip.trip_id
@@ -259,7 +290,6 @@ export default function DriverHome() {
               )
             );
 
-            // 💰 Update today’s fare if newly completed
             if (
               updatedTrip.status === "completed" &&
               updatedTrip.fare_amount &&
@@ -270,7 +300,7 @@ export default function DriverHome() {
             }
           }
         )
-        .subscribe((status) => console.log("📡 Realtime status:", status));
+        .subscribe((status) => console.log("Realtime status:", status));
     };
 
     const cleanupRealtime = () => {
@@ -287,10 +317,9 @@ export default function DriverHome() {
 
     setup();
 
-    // 🔁 Reconnect when app comes back to foreground
     appStateSubscription = AppState.addEventListener("change", async (state) => {
       if (state === "active") {
-        console.log("📱 App resumed — reconnecting realtime...");
+        console.log("App resumed — reconnecting realtime...");
         cleanupRealtime();
         await initRealtime();
       }
@@ -303,19 +332,15 @@ export default function DriverHome() {
     };
   }, []);
 
-
-  /** ⏰ Time formatter */
   const formatTime = (timestamp: string) => {
     if (!timestamp) return "N/A";
     const date = new Date(timestamp);
     return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
-  /** 🔗 Navigation */
   const handleTapInTapOut = () => router.replace("/(drivertabs)/drivertapintapout");
   const handleSummary = () => router.replace("/(drivertabs)/driversummary");
 
-  /** 🖼️ UI */
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -332,8 +357,32 @@ export default function DriverHome() {
         </View>
 
         <View style={styles.statusContainer}>
-          <Entypo style={styles.titleIcon} name="dot-single" />
-          <Text style={styles.onlineText}>Online</Text>
+          {iotStatus === "unknown" ? (
+            <>
+              <ActivityIndicator size="small" color="yellow" />
+              <Text style={[styles.onlineText, { color: "yellow", marginLeft: 4 }]}>
+                Connecting…
+              </Text>
+            </>
+          ) : (
+            <>
+              <Entypo
+                name="dot-single"
+                style={[
+                  styles.titleIcon,
+                  { color: iotStatus === "online" ? "limegreen" : "red" },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.onlineText,
+                  { color: iotStatus === "online" ? "limegreen" : "red" },
+                ]}
+              >
+                {iotStatus === "online" ? "Online" : "Offline"}
+              </Text>
+            </>
+          )}
         </View>
       </View>
 
@@ -440,12 +489,30 @@ export default function DriverHome() {
             ))
           )}
         </View>
+
+        <Modal visible={showIotModal} transparent animationType="fade">
+          <View style={styles.modalOverlay}>
+            <View style={styles.modalContent}>
+              <Ionicons name="cloud-offline" size={48} color="red" />
+              <Text style={styles.modalTitle}>IoT Device Offline</Text>
+              <Text style={styles.modalText}>
+                Your BayadBox IoT device currently has no internet connection.
+                Please check the network or mobile data.
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowIotModal(false)}
+                style={styles.modalButton}
+              >
+                <Text style={styles.modalButtonText}>OK</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
-/* 🎨 Styles */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
   scrollArea: { flex: 1 },
@@ -503,4 +570,41 @@ const styles = StyleSheet.create({
   summaryFare: { fontSize: 18, fontWeight: "bold", color: "#000" },
   avatar: { marginRight: 6 },
   block: { marginBottom: 6 },
+
+  // Modal
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
+  },
+  modalContent: {
+    backgroundColor: "white",
+    padding: 24,
+    borderRadius: 12,
+    alignItems: "center",
+    width: "80%",
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    marginTop: 10,
+    color: "#000",
+  },
+  modalText: {
+    textAlign: "center",
+    marginVertical: 10,
+    color: "#555",
+  },
+  modalButton: {
+    backgroundColor: "#5C2928",
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    borderRadius: 8,
+    marginTop: 10,
+  },
+  modalButtonText: {
+    color: "white",
+    fontWeight: "bold",
+  },
 });

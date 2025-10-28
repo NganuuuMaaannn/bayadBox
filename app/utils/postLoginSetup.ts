@@ -8,7 +8,7 @@ export default async function postLoginSetup(userId: string, profile: any) {
   try {
     if (!profile) return;
 
-    // 🚖 Driver setup
+    // Driver setup
     if (profile.plateNumber) {
       let plateUrl: string | null = null;
 
@@ -26,7 +26,7 @@ export default async function postLoginSetup(userId: string, profile: any) {
         plateUrl = publicUrlData?.publicUrl ?? null;
       }
 
-      // 🛠 Ensure row exists (UPSERT)
+      // Ensure row exists (UPSERT)
       const { error: insertError } = await supabase.from("drivers").upsert([{
         driver_id: userId,
         first_name: profile.firstName,
@@ -35,14 +35,14 @@ export default async function postLoginSetup(userId: string, profile: any) {
         plate_no: profile.plateNumber,
         plate_image_url: plateUrl,
         created_at: new Date().toISOString(),
-      }], { onConflict: "driver_id" }); // 👈 ensures update if exists
+      }], { onConflict: "driver_id" });
 
       if (insertError) throw insertError;
 
-      console.log("✅ Driver profile setup completed:", userId);
+      console.log("Driver profile setup completed:", userId);
     }
 
-    // 🚌 Commuter setup
+    // Commuter setup
     else {
       let idUrl: string | null = null;
 
@@ -73,7 +73,7 @@ export default async function postLoginSetup(userId: string, profile: any) {
 
       if (insertError) throw insertError;
 
-      console.log("✅ Commuter profile setup completed:", userId);
+      console.log("Commuter profile setup completed:", userId);
     }
   } catch (err) {
     console.error("postLoginSetup error:", err);

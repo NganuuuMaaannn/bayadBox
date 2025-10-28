@@ -26,7 +26,7 @@ export default function UserVerification() {
   const dot3 = useRef(new Animated.Value(0)).current;
   const successAnim = useRef<LottieView>(null);
 
-  /** 🔁 Animate dots */
+  /** Animate dots */
   useEffect(() => {
     const animateDot = (dot: Animated.Value, delay: number) => {
       Animated.loop(
@@ -50,7 +50,7 @@ export default function UserVerification() {
     animateDot(dot3, 300);
   }, []);
 
-  /** 🟢 Watch realtime verification */
+  /** Watch realtime verification */
   useEffect(() => {
     let channel: any;
     const subscribeToVerification = async () => {
@@ -92,7 +92,7 @@ export default function UserVerification() {
           .subscribe();
 
       } catch (err) {
-        console.error("❌ Subscription error:", err);
+        console.error("Subscription error:", err);
       }
     };
 
@@ -102,7 +102,7 @@ export default function UserVerification() {
     };
   }, []);
 
-  /** 🎉 Redirect after verified */
+  /** Redirect after verified */
   useEffect(() => {
     if (isVerified) {
       successAnim.current?.play();
@@ -113,7 +113,7 @@ export default function UserVerification() {
     }
   }, [isVerified]);
 
-  /** 🚪 Logout when pressing top-left icon */
+  /** Logout when pressing top-left icon */
   const handleLogout = async () => {
     try {
       await supabase.auth.signOut();
@@ -125,7 +125,7 @@ export default function UserVerification() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      {/* 🔹 Top-left Logout Icon */}
+      {/* Top-left Logout Icon */}
       {!isVerified && (
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
           <Ionicons name="chevron-back" size={28} color="#5C2928" />

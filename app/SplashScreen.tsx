@@ -4,7 +4,6 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  Modal,
   Alert,
 } from "react-native";
 import { useRouter, useRootNavigationState } from "expo-router";
@@ -14,48 +13,51 @@ import { supabase } from "@/supabase/supabaseClient";
 
 export default function SplashScreen() {
   const [hasConnection, setHasConnection] = useState<boolean | null>(null);
-  const [showModal, setShowModal] = useState(false);
-  const [checkingSession, setCheckingSession] = useState(true);
+  const [checkingSession, setCheckingSession] = useState(false);
+  const [showNoInternet, setShowNoInternet] = useState(false);
 
   const router = useRouter();
   const rootNavigation = useRootNavigationState();
 
-  /** 🎬 Load BayadBox intro video */
+
   const player = useVideoPlayer(require("@/assets/images/BayadBox.mp4"), (p) => {
-    p.play();
+    
   });
 
-  /** 📶 Monitor Internet Connection */
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
-      setHasConnection(state.isConnected ?? false);
+      const connected = state.isConnected ?? false;
+      console.log("📡 Internet status:", connected ? "online" : "offline");
+      setHasConnection(connected);
+      setShowNoInternet(!connected);
+
+      if (connected) {
+        setTimeout(() => {
+          console.log("Playing splash video now...");
+          try {
+            player.play();
+          } catch (e) {
+            console.log("Video play failed:", e);
+          }
+        }, 500);
+      }
     });
     return () => unsubscribe();
-  }, []);
+  }, [player]);
 
-  /** 🧭 Handle video completion logic */
   useEffect(() => {
     const callback = async () => {
-      if (!rootNavigation?.key) return;
-
-      if (!hasConnection) {
-        setShowModal(true);
-        return;
-      }
+      if (!rootNavigation?.key || !hasConnection) return;
 
       try {
         setCheckingSession(true);
-
-        // 🧩 Check user session
         const { data: { user } } = await supabase.auth.getUser();
 
         if (!user) {
-          console.log("Welcome to BayadBox!");
           router.replace("/login");
           return;
         }
 
-        // 🧩 Check commuter
         const { data: commuter } = await supabase
           .from("commuters")
           .select("is_verified")
@@ -64,16 +66,13 @@ export default function SplashScreen() {
 
         if (commuter) {
           if (commuter.is_verified) {
-            console.log("✅ Verified commuter → Home");
             router.replace("/(usertabs)/home");
           } else {
-            console.log("⏳ Unverified commuter → Verification");
             router.replace("/users/UserVerification");
           }
           return;
         }
 
-        // 🧩 Check driver
         const { data: driver } = await supabase
           .from("drivers")
           .select("driver_id")
@@ -81,14 +80,13 @@ export default function SplashScreen() {
           .maybeSingle();
 
         if (driver) {
-          console.log("🚗 Driver found → DriverHome");
           router.replace("/(drivertabs)/driverhome");
           return;
         }
 
         router.replace("/login");
       } catch (error) {
-        console.error("❌ Session check error:", error);
+        console.error("Session check error:", error);
         router.replace("/login");
       } finally {
         setCheckingSession(false);
@@ -96,42 +94,34 @@ export default function SplashScreen() {
     };
 
     const subscription = player.addListener("playToEnd", callback);
-
     return () => {
       player.removeListener("playToEnd", callback);
       subscription.remove?.();
     };
-  }, [hasConnection, rootNavigation?.key, player, router]);
+  }, [hasConnection, player, router, rootNavigation?.key]);
 
-  /** 🔁 Retry Internet */
   const handleRetry = async () => {
     const state = await NetInfo.fetch();
     if (state.isConnected) {
       setHasConnection(true);
-      setShowModal(false);
-      router.replace("/login");
+      setShowNoInternet(false);
+      console.log("Internet restored — starting video");
+      player.play();
     } else {
       setHasConnection(false);
-      setShowModal(true);
+      setShowNoInternet(true);
       Alert.alert("Still Offline", "Please check your internet connection.");
     }
   };
 
-  /** 🎥 While checking session, keep showing intro video */
-  if (checkingSession) {
+  if (hasConnection === null) {
     return (
-      <View style={styles.container}>
-        <VideoView
-          player={player}
-          style={styles.video}
-          contentFit="cover"
-          nativeControls={false}
-        />
+      <View style={styles.center}>
+        <Text style={{ color: "white" }}>Checking internet...</Text>
       </View>
     );
   }
 
-  /** 🧱 Main video container */
   return (
     <View style={styles.container}>
       <VideoView
@@ -141,8 +131,7 @@ export default function SplashScreen() {
         nativeControls={false}
       />
 
-      {/* 🔴 No Internet Modal */}
-      <Modal visible={showModal} transparent animationType="fade">
+      {showNoInternet && (
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>No Internet</Text>
@@ -154,14 +143,19 @@ export default function SplashScreen() {
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      )}
     </View>
   );
 }
 
-/* 💅 Styles */
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
+    backgroundColor: "black",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  center: {
     flex: 1,
     backgroundColor: "black",
     justifyContent: "center",
@@ -172,8 +166,8 @@ const styles = StyleSheet.create({
     height: "100%",
   },
   modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(0,0,0,0.8)",
     justifyContent: "center",
     alignItems: "center",
   },

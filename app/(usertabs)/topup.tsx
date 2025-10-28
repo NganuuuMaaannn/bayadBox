@@ -28,7 +28,7 @@ export default function TopupScreen() {
   const today: Date = new Date();
   const router = useRouter();
 
-  /** 🔹 Fetch Top-Up Transactions */
+  /* Fetch Top-Up Transactions */
   const loadTopUps = async () => {
     try {
       const {
@@ -62,7 +62,7 @@ export default function TopupScreen() {
         setGroupedHistory(grouped);
       }
     } catch (err) {
-      console.error("❌ Error loading top-ups:", err);
+      console.error("Error loading top-ups:", err);
     } finally {
       setLoading(false);
     }
@@ -72,7 +72,7 @@ export default function TopupScreen() {
     loadTopUps();
   }, []);
 
-  /** 🔁 Pull-to-refresh handler */
+  /** Pull-to-refresh handler */
   const onRefresh = useCallback(async () => {
     try {
       setRefreshing(true);
@@ -84,7 +84,7 @@ export default function TopupScreen() {
 
   const hasHistory = Object.keys(groupedHistory).length > 0;
 
-  /** 🔘 Handle Top-Up Button */
+  /** Handle Top-Up Button */
   const handleTopUpNow = () => {
     router.push("/users/topupscreen"); // change this path to your real top-up route
   };
@@ -132,7 +132,7 @@ export default function TopupScreen() {
               </View>
             ))
           ) : (
-            // ✅ Empty State (No Top-Up)
+            // Empty State (No Top-Up)
             <View style={styles.emptyContainer}>
               <Ionicons name="cash-outline" size={70} color="#5C2928" />
               <Text style={styles.emptyTitle}>No Top-Up Made Yet</Text>
@@ -140,7 +140,7 @@ export default function TopupScreen() {
                 Your top-up transactions will appear here once you’ve added funds.
               </Text>
 
-              {/* 🔘 Top-Up Now Button */}
+              {/* Top-Up Now Button */}
               <TouchableOpacity style={styles.topUpButton} onPress={handleTopUpNow}>
                 <Text style={styles.topUpButtonText}>Top-Up Now</Text>
               </TouchableOpacity>
@@ -152,7 +152,6 @@ export default function TopupScreen() {
   );
 }
 
-/** 🎨 Styles */
 const styles = StyleSheet.create({
   container: {
     flex: 1,

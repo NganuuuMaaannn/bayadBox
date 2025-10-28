@@ -25,7 +25,7 @@ export default function RequestRFIDCard() {
       Alert.alert("Incomplete Details", "Please fill in all required fields.");
       return;
     }
-    Alert.alert("Request Sent ✅", `RFID Request submitted for ${fullName}`);
+    Alert.alert("Request Sent", `RFID Request submitted for ${fullName}`);
   };
 
   return (
@@ -71,7 +71,7 @@ export default function RequestRFIDCard() {
           {/* Live Card Preview */}
           <Text style={styles.previewTitle}>Card Preview</Text>
           <ImageBackground
-            source={require("@/assets/images/RFIDcard.png")} // ✅ put RFIDcard.png inside /assets folder
+            source={require("@/assets/images/RFIDcard.png")}
             style={styles.cardPreview}
             imageStyle={{ borderRadius: 12 }}
           >

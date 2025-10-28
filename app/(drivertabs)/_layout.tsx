@@ -13,7 +13,6 @@ import { useEffect } from "react";
 import * as SecureStore from 'expo-secure-store';
 import { supabase } from '@/supabase/supabaseClient';
 
-// Custom tab bar button that disables ripple + opacity
 const NoEffectTabBarButton = React.forwardRef<any, PressableProps>(
   ({ children, ...props }, ref) => (
     <Pressable
