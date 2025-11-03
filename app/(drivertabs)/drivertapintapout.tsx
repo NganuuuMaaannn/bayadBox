@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
   headerTitle: { fontSize: 20, fontWeight: "bold", color: "#fff" },
   subHeader: { color: "#fff", fontSize: 10, marginTop: 2 },
   titleIcon: { color: "#fff", fontSize: 28 },
-  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center" },
+  loadingContainer: { flex: 1, justifyContent: "center", alignItems: "center", marginTop: -100 },
   scrollArea: { flex: 1 },
   scrollContainer: { paddingHorizontal: 16 },
   dateHeader: {

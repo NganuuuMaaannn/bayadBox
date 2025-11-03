@@ -2,6 +2,7 @@ import { supabase } from "@/supabase/supabaseClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect } from "@react-navigation/native";
 import { useKeepAwake } from "expo-keep-awake";
+import { useNavigation } from "@react-navigation/native";
 import * as Location from "expo-location";
 import { router, useLocalSearchParams } from "expo-router";
 import { Magnetometer } from "expo-sensors";
@@ -140,16 +141,26 @@ export default function DriverMap() {
   useEffect(() => {
     return () => {
       (async () => {
-        const hasStarted = await Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK);
-        if (hasStarted) {
-          await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
-          console.log("🧹 GPS stopped on unmount");
+        try {
+          const hasStarted = await Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK);
+          if (hasStarted) {
+            await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
+            console.log("🛑 Background task stopped (on swipe/back).");
+          } else {
+            console.log("⚠️ No background task to stop (safe to ignore).");
+          }
+        } catch (err) {
+          // Prevent Expo crash when task not found
+          if (String(err).includes("TaskNotFoundException")) {
+            console.log("⚠️ Task not found — probably ended before cleanup.");
+          } else {
+            console.log("❌ GPS cleanup error:", err);
+          }
         }
         setGpsActive(false);
       })();
     };
   }, []);
-
 
   useFocusEffect(
     useCallback(() => {
@@ -172,6 +183,39 @@ export default function DriverMap() {
       restoreTrip();
     }, [])
   );
+
+  const navigation = useNavigation();
+
+  // 👇 Handles both hardware back and swipe gesture exit
+  useEffect(() => {
+    const handleBeforeRemove = async () => {
+      console.log("🔙 Leaving DriverMap — cleaning up GPS and saving trip...");
+
+      try {
+        const hasStarted = await Location.hasStartedLocationUpdatesAsync(DRIVER_LOCATION_TASK);
+        if (hasStarted) {
+          await Location.stopLocationUpdatesAsync(DRIVER_LOCATION_TASK);
+          console.log("🛑 Background task stopped (on swipe/back).");
+        }
+        setGpsActive(false);
+
+        // Preserve trip state so it shows "Resume Trip"
+        const tripData = {
+          routeKey: selectedRoute,
+          path,
+          distance,
+          startTime,
+        };
+        await AsyncStorage.setItem("activeTrip", JSON.stringify(tripData));
+      } catch (err) {
+        console.log("⚠️ Cleanup on back failed:", err);
+      }
+    };
+
+    const unsub = navigation.addListener("beforeRemove", handleBeforeRemove);
+    return unsub;
+  }, [navigation, path, distance, selectedRoute, startTime]);
+
 
   // 🆕 Load any saved trip (auto resume)
   useEffect(() => {
@@ -558,7 +602,7 @@ export default function DriverMap() {
 
             <View style={styles.modalButtons}>
               <TouchableOpacity
-                style={[styles.modalButton, { backgroundColor: "#d32f2f" }]}
+                style={[styles.modalButton, { backgroundColor: "green" }]}
                 onPress={async () => {
                   setShowFinishModal(false);
                   await handleFinish();
@@ -570,7 +614,7 @@ export default function DriverMap() {
               </TouchableOpacity>
 
               <TouchableOpacity
-                style={[styles.modalButton, { backgroundColor: "#aaa" }]}
+                style={[styles.modalButton, { backgroundColor: "red" }]}
                 onPress={() => setShowFinishModal(false)}
               >
                 <Text style={styles.modalButtonText}>No</Text>

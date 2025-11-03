@@ -1,4 +1,3 @@
-// utils/postLoginSetup.ts
 import { Alert } from "react-native";
 import { readAsStringAsync } from "expo-file-system/legacy";
 import { decode } from "base64-arraybuffer";

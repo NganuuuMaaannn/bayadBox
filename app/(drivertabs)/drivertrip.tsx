@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useFocusEffect } from "@react-navigation/native";
 
 const ROUTES = [
   { label: "Indangan Route", value: "indangan" },
@@ -28,6 +29,12 @@ export default function RouteSelectScreen() {
     const storedTrip = await AsyncStorage.getItem("activeTrip");
     setActiveTrip(!!storedTrip);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      checkActiveTrip();
+    }, [checkActiveTrip])
+  );
 
   useEffect(() => {
     checkActiveTrip();
