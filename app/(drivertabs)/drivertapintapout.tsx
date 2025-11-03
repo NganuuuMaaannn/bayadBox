@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 interface Trip {
   trip_id: string;
@@ -60,31 +61,40 @@ export default function DriverTapInTapOut() {
   };
 
   /** Fetch driver's trips + RFID + landmarks */
-  const fetchTrips = useCallback(async () => {
-    try {
-      setLoading(true);
+  const CACHE_KEY = "driver:tripLogs";
 
-      // Get logged-in driver
+  const fetchTrips = useCallback(async (isRefreshing = false) => {
+    try {
+      if (!isRefreshing) setLoading(true);
+
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      // Fetch trips (limit to 10 for speed)
       const { data: tripData, error } = await supabase
         .from("trips")
-        .select("*", { count: "exact" })
+        .select("*")
         .eq("driver_id", user.id)
         .order("created_at", { ascending: false });
 
-      if (error || !tripData) return setTripsByDate({});
+      if (error || !tripData) return;
 
-      // Fetch commuter RFIDs
+      // Get commuter RFIDs
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
         .from("commuters")
         .select("commuter_id, rfid")
         .in("commuter_id", commuterIds);
 
-      // Helper: group trips by date
+      for (const trip of tripData) {
+        const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
+        trip.rfid = commuter?.rfid || "Unknown";
+
+        if (trip.start_lat && trip.start_lng)
+          trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
+        if (trip.end_lat && trip.end_lng)
+          trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
+      }
+
       const groupByDate = (trips: any[]) => {
         const grouped: Record<string, TripWithRFID[]> = {};
         for (const trip of trips) {
@@ -99,22 +109,11 @@ export default function DriverTapInTapOut() {
         return grouped;
       };
 
-      setTripsByDate(groupByDate(tripData));
+      const groupedTrips = groupByDate(tripData);
+      setTripsByDate(groupedTrips);
 
-      tripData.forEach(async (trip) => {
-        const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
-        trip.rfid = commuter?.rfid || "Unknown";
-
-        // Only reverse geocode if not cached
-        if (trip.start_lat && trip.start_lng)
-          trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
-
-        if (trip.end_lat && trip.end_lng && trip.status !== "pending")
-          trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
-
-        // Trigger re-render with updated names
-        setTripsByDate((prev) => ({ ...groupByDate(tripData) }));
-      });
+      // Save to AsyncStorage
+      await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(groupedTrips));
     } catch (err) {
       console.error("Fetch trips failed:", err);
     } finally {
@@ -124,26 +123,34 @@ export default function DriverTapInTapOut() {
 
   /** Realtime updates */
   useEffect(() => {
-    let channel: any;
     (async () => {
+      // Load cached trips first (instant display)
+      const cached = await AsyncStorage.getItem(CACHE_KEY);
+      if (cached) {
+        setTripsByDate(JSON.parse(cached));
+        setLoading(false);
+      }
+
+      // Then fetch latest data
       await fetchTrips();
+
+      // Subscribe for realtime updates
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
-      channel = supabase
+      const channel = supabase
         .channel("realtime-tap-inout")
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async () => {
             console.log("Trip realtime update detected");
-            await fetchTrips();
+            await fetchTrips(true);
           }
         )
         .subscribe();
+
+      return () => supabase.removeChannel(channel);
     })();
-    return () => {
-      if (channel) supabase.removeChannel(channel);
-    };
   }, [fetchTrips]);
 
   /** Manual refresh */
