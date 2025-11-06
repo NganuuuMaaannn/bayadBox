@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 interface Trip {
   trip_id: string;
@@ -35,21 +36,39 @@ export default function TripHistoryScreen() {
   const [tripsByDate, setTripsByDate] = useState<Record<string, Trip[]>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const landmarkCache = useRef(new Map<string, string>()).current;
+
+  const LANDMARK_CACHE_KEY = "commuter:landmarksCache";
+  const [landmarkCache, setLandmarkCache] = useState<Map<string, string>>(new Map());
+
+  useEffect(() => {
+    (async () => {
+      const stored = await AsyncStorage.getItem(LANDMARK_CACHE_KEY);
+      if (stored) {
+        try {
+          setLandmarkCache(new Map(Object.entries(JSON.parse(stored))));
+          console.log("✅ Loaded landmark cache");
+        } catch { }
+      }
+    })();
+  }, []);
 
   /** Reverse geocode (cached) */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
+
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
         { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
       );
-      if (!res.ok) return "Unknown";
       const data = await res.json();
       const name = data.display_name?.split(",")[0] || "Unknown";
-      landmarkCache.set(key, name);
+
+      const updated = new Map(landmarkCache);
+      updated.set(key, name);
+      setLandmarkCache(updated);
+      await AsyncStorage.setItem(LANDMARK_CACHE_KEY, JSON.stringify(Object.fromEntries(updated)));
       return name;
     } catch {
       return "Unknown";
@@ -57,11 +76,15 @@ export default function TripHistoryScreen() {
   };
 
   /** Fetch commuter's trips + landmarks */
-  const fetchTrips = useCallback(async () => {
-    try {
-      setLoading(true);
+  const fetchTrips = useCallback(
+    async (showSpinner = false) => {
+      if (showSpinner) setLoading(true);
+
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) {
+        if (showSpinner) setLoading(false);
+        return;
+      }
 
       const { data: tripData, error } = await supabase
         .from("trips")
@@ -69,75 +92,88 @@ export default function TripHistoryScreen() {
         .eq("commuter_id", user.id)
         .order("created_at", { ascending: false });
 
-      if (error || !tripData) return setTripsByDate({});
+      if (error || !tripData) {
+        if (showSpinner) setLoading(false);
+        return setTripsByDate({});
+      }
 
-      // Group trips by date
-      const groupByDate = (trips: Trip[]) => {
-        const grouped: Record<string, Trip[]> = {};
-        for (const trip of trips) {
-          const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
-          if (!grouped[dateKey]) grouped[dateKey] = [];
-          grouped[dateKey].push(trip);
-        }
-        return grouped;
-      };
+      // ✅ Wait for all landmarks to resolve
+      const resolvedTrips = await Promise.all(
+        tripData.map(async (t) => {
+          const start_name =
+            t.start_lat && t.start_lng
+              ? await getLandmarkName(t.start_lat, t.start_lng)
+              : "No Data";
+          const end_name =
+            t.end_lat && t.end_lng && t.status !== "pending"
+              ? await getLandmarkName(t.end_lat, t.end_lng)
+              : t.status === "pending"
+                ? "Pending"
+                : "N/A";
+          return { ...t, start_name, end_name };
+        })
+      );
 
-      const tripsCopy = tripData.map((t) => ({ ...t }));
-      setTripsByDate(groupByDate(tripsCopy)); // initial display (Unknowns)
-
-      // progressively load landmarks
-      tripsCopy.forEach(async (trip, index) => {
-        let changed = false;
-
-        if (trip.start_lat && trip.start_lng && !trip.start_name) {
-          trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
-          changed = true;
-        }
-
-        if (trip.end_lat && trip.end_lng && trip.status !== "pending" && !trip.end_name) {
-          trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
-          changed = true;
-        }
-
-        if (changed) {
-          tripsCopy[index] = { ...trip };
-          setTripsByDate((prev) => ({ ...groupByDate(tripsCopy) }));
-        }
+      const grouped: Record<string, Trip[]> = {};
+      resolvedTrips.forEach((trip) => {
+        const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        });
+        if (!grouped[dateKey]) grouped[dateKey] = [];
+        grouped[dateKey].push(trip);
       });
-    } catch (err) {
-      console.error("Fetch trips failed:", err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+
+      setTripsByDate(grouped);
+
+      // ✅ Hide spinner only if it was shown
+      if (showSpinner) setLoading(false);
+    },
+    [landmarkCache]
+  );
 
   /** Realtime updates */
   useEffect(() => {
     let channel: any;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+
     (async () => {
-      await fetchTrips();
+      // ✅ show loading only once (first load)
+      await fetchTrips(true);
+
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+
+      // ✅ Listen for trip changes (silent update)
       channel = supabase
         .channel("realtime-commuter-trips")
         .on(
           "postgres_changes",
-          { event: "*", schema: "public", table: "trips", filter: `commuter_id=eq.${user.id}` },
-          async () => {
-            console.log("Realtime trip update detected");
-            await fetchTrips();
+          {
+            event: "*",
+            schema: "public",
+            table: "trips",
+            filter: `commuter_id=eq.${user.id}`,
+          },
+          () => {
+            if (debounceTimer) clearTimeout(debounceTimer);
+            debounceTimer = setTimeout(() => {
+              console.log("📡 Realtime trip update (silent refresh)");
+              fetchTrips(false); // no spinner
+            }, 1000);
           }
         )
         .subscribe();
     })();
+
     return () => {
       if (channel) supabase.removeChannel(channel);
+      if (debounceTimer) clearTimeout(debounceTimer);
     };
   }, [fetchTrips]);
+
+
 
   /** Manual refresh */
   const onRefresh = useCallback(async () => {
@@ -174,10 +210,12 @@ export default function TripHistoryScreen() {
         <Ionicons name="map" style={styles.titleIcon} />
       </View>
 
-      {loading ? (
+      {loading && Object.keys(tripsByDate).length === 0 ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color="#5C2928" />
-          <Text style={{ color: "#5C2928", marginTop: 8 }}>Loading trips please wait...</Text>
+          <Text style={{ color: "#5C2928", marginTop: 8 }}>
+            Loading trips please wait...
+          </Text>
         </View>
       ) : (
         <ScrollView
@@ -203,9 +241,8 @@ export default function TripHistoryScreen() {
                     <View style={styles.row}>
                       <Ionicons name="location" style={styles.locationIcon} />
                       <AnimatedLandmark
-                        text={`${trip.start_name || "Unknown"} - ${
-                          trip.status === "completed" ? trip.end_name || "Unknown" : "Pending"
-                        }`}
+                        text={`${trip.start_name || "Unknown"} - ${trip.status === "completed" ? trip.end_name || "Unknown" : "Pending"
+                          }`}
                       />
                     </View>
 

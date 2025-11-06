@@ -12,8 +12,10 @@ import {
   Text,
   TouchableOpacity,
   View,
+  Alert,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function TripHistoryScreen() {
   const [userData, setUserData] = useState<any>(null);
@@ -62,15 +64,27 @@ export default function TripHistoryScreen() {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
+
       await SecureStore.deleteItemAsync("access_token");
       await SecureStore.deleteItemAsync("refresh_token");
       await SecureStore.deleteItemAsync("pin");
+      await AsyncStorage.removeItem("userSession");
+
+      // Clear all saved data and caches
+      await AsyncStorage.multiRemove([
+        "userSession",
+        "commuter:homeCache",
+        "commuter:landmarksCache",
+      ]);
+
       setLogoutModal(false);
+      console.log("Cleared session + commuter caches");
+
       router.replace("/SplashScreen");
     } catch (err) {
       console.error("Logout error:", err);
       setLogoutModal(false);
-      // Optionally show error modal here
+      Alert.alert("Logout Failed", "Something went wrong while logging out.");
     }
   };
 

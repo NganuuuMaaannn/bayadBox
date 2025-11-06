@@ -8,11 +8,11 @@ export default function LoginScreen() {
   const router = useRouter();
 
   const handleSignUp = () => {
-    router.replace("/signup");
+    router.push("/signup");
   };
 
   const handleDriverSignUp = () => {
-    router.replace("/driversignup");
+    router.push("/driversignup");
   };
 
   return (
@@ -33,15 +33,13 @@ export default function LoginScreen() {
           <View style={styles.buttonGroup}>
             <CustomButton title="Commuter" onPress={handleSignUp} />
             <CustomButton title="Jeepney Driver" onPress={handleDriverSignUp} />
-
-            {/* Already have account */}
-            <View style={styles.signupContainer}>
-              <Text style={styles.signupText}>Already have an account? </Text>
-              <TouchableOpacity onPress={() => router.push("/login")}>
-                <Text style={styles.signupLink}>Login</Text>
-              </TouchableOpacity>
-            </View>
           </View>
+        </View>
+        <View style={styles.signupContainer}>
+          <Text style={styles.signupText}>Already have an account? </Text>
+          <TouchableOpacity onPress={() => router.push("/login")}>
+            <Text style={styles.signupLink}>Login</Text>
+          </TouchableOpacity>
         </View>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -75,7 +73,9 @@ const styles = StyleSheet.create({
   },
   signupContainer: {
     flexDirection: "row",
-    marginTop: 20,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 20,
   },
   signupText: {
     color: "#666",

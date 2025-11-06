@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as SecureStore from "expo-secure-store";
 import { supabase } from "@/supabase/supabaseClient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function DriverProfile() {
   const [userData, setUserData] = useState<any>(null);
@@ -85,22 +86,33 @@ export default function DriverProfile() {
   };
 
   const handleLogout = async () => {
-      setLogoutModal(true);
-    };
-  
+    setLogoutModal(true);
+  };
+
   const confirmLogout = async () => {
     try {
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
+
       await SecureStore.deleteItemAsync("access_token");
       await SecureStore.deleteItemAsync("refresh_token");
       await SecureStore.deleteItemAsync("pin");
+      await AsyncStorage.removeItem("userSession");
+
+      await AsyncStorage.multiRemove([
+        "userSession",
+        "driver:homeCache",
+        "driver:tripLogs",
+      ]);
+
       setLogoutModal(false);
+      console.log("Cleared session + driver caches");
+
       router.replace("/SplashScreen");
     } catch (err) {
       console.error("Logout error:", err);
       setLogoutModal(false);
-      // Optionally show error modal here
+      Alert.alert("Logout Failed", "Something went wrong while logging out.");
     }
   };
 
@@ -258,7 +270,7 @@ export default function DriverProfile() {
         </TouchableOpacity>
 
         {/* Fare Table */}
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.card}
           onPress={() => router.push("/drivers/ltfrbTable")}
         >
@@ -270,7 +282,7 @@ export default function DriverProfile() {
         </TouchableOpacity>
 
         {/* Terms */}
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.card}
           onPress={() => router.push("/both/termscondition")}
         >

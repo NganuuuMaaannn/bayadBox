@@ -78,7 +78,6 @@ export default function DriverTapInTapOut() {
 
       if (error || !tripData) return;
 
-      // Get commuter RFIDs
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
         .from("commuters")
@@ -88,32 +87,36 @@ export default function DriverTapInTapOut() {
       for (const trip of tripData) {
         const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
         trip.rfid = commuter?.rfid || "Unknown";
-
         if (trip.start_lat && trip.start_lng)
           trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
         if (trip.end_lat && trip.end_lng)
           trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
       }
 
-      const groupByDate = (trips: any[]) => {
-        const grouped: Record<string, TripWithRFID[]> = {};
-        for (const trip of trips) {
-          const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          });
-          if (!grouped[dateKey]) grouped[dateKey] = [];
-          grouped[dateKey].push(trip);
-        }
-        return grouped;
-      };
+      const grouped: Record<string, TripWithRFID[]> = {};
+      for (const trip of tripData) {
+        const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        });
+        if (!grouped[dateKey]) grouped[dateKey] = [];
+        grouped[dateKey].push(trip);
+      }
 
-      const groupedTrips = groupByDate(tripData);
-      setTripsByDate(groupedTrips);
+      // 🧠 Check if there’s any difference from cached data
+      const cached = await AsyncStorage.getItem(CACHE_KEY);
+      const cachedJSON = cached ? JSON.parse(cached) : null;
+      const newDataString = JSON.stringify(grouped);
+      const oldDataString = JSON.stringify(cachedJSON);
 
-      // Save to AsyncStorage
-      await AsyncStorage.setItem(CACHE_KEY, JSON.stringify(groupedTrips));
+      if (newDataString !== oldDataString) {
+        await AsyncStorage.setItem(CACHE_KEY, newDataString);
+        console.log("📝 Updated trip cache (data changed)");
+        setTripsByDate(grouped);
+      } else {
+        console.log("✅ Cache already up to date");
+      }
     } catch (err) {
       console.error("Fetch trips failed:", err);
     } finally {
@@ -123,34 +126,55 @@ export default function DriverTapInTapOut() {
 
   /** Realtime updates */
   useEffect(() => {
+    let channel: any = null;
+
     (async () => {
-      // Load cached trips first (instant display)
+      // 🧠 1. Load cache immediately (instant UI)
       const cached = await AsyncStorage.getItem(CACHE_KEY);
       if (cached) {
-        setTripsByDate(JSON.parse(cached));
-        setLoading(false);
+        try {
+          setTripsByDate(JSON.parse(cached));
+          setLoading(false);
+          console.log("✅ Loaded trips from cache instantly");
+        } catch {
+          console.warn("⚠️ Failed to parse cached trips");
+        }
+      } else {
+        // If no cache, show loader
+        setLoading(true);
       }
 
-      // Then fetch latest data
-      await fetchTrips();
-
-      // Subscribe for realtime updates
+      // 🧩 2. Load Supabase user
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-      const channel = supabase
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      // 🧩 3. Subscribe to realtime changes (insert/update/delete)
+      channel = supabase
         .channel("realtime-tap-inout")
         .on(
           "postgres_changes",
           { event: "*", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
-          async () => {
-            console.log("Trip realtime update detected");
+          async (payload) => {
+            console.log("🔁 Trip change detected:", payload.eventType);
+
+            // Load latest trips (only once per change)
             await fetchTrips(true);
           }
         )
         .subscribe();
 
-      return () => supabase.removeChannel(channel);
+      // 🧩 4. If no cache exists (first login), do initial fetch
+      if (!cached) {
+        await fetchTrips();
+      }
     })();
+
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
   }, [fetchTrips]);
 
   /** Manual refresh */
@@ -185,8 +209,17 @@ export default function DriverTapInTapOut() {
       ) : (
         <ScrollView
           style={styles.scrollArea}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" />}
-          contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              tintColor="#5C2928"
+            />
+          }
+          contentContainerStyle={[
+            styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }
+          ]}
         >
           {Object.keys(tripsByDate).length === 0 ? (
             <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>No trips found.</Text>

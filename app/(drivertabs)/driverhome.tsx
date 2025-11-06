@@ -15,6 +15,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
 import { AppState } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 interface Trip {
   trip_id: string;
@@ -48,13 +49,21 @@ export default function DriverHome() {
   const processedTrips = useRef(new Set<string>());
   const [iotStatus, setIotStatus] = useState<"unknown" | "online" | "offline">("unknown");
   const [showIotModal, setShowIotModal] = useState(false);
+  const CACHE_KEY = "driver:homeCache";
 
   useEffect(() => {
     let channel: any;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const subscribeToDeviceStatus = async () => {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) {
+        console.log("No user yet — retrying IoT subscription in 1.5s...");
+        retryTimer = setTimeout(subscribeToDeviceStatus, 1500);
+        return;
+      }
+
+      console.log("✅ User found — subscribing to IoT device status");
 
       const { data: deviceStatus } = await supabase
         .from("device_status")
@@ -92,6 +101,7 @@ export default function DriverHome() {
 
     return () => {
       if (channel) supabase.removeChannel(channel);
+      if (retryTimer) clearTimeout(retryTimer);
     };
   }, []);
 
@@ -118,7 +128,10 @@ export default function DriverHome() {
   const fetchDriver = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user) {
+        console.log("⚠️ No active session found — skipping driver fetch");
+        return userData; // prevent wiping cache
+      }
 
       const { data, error } = await supabase
         .from("drivers")
@@ -128,9 +141,10 @@ export default function DriverHome() {
 
       if (error) throw error;
       setUserData(data);
+      return data;
     } catch (err) {
       console.error("Error fetching driver:", err);
-      Alert.alert("Error", "Could not load driver profile.");
+      return userData; // fallback
     }
   };
 
@@ -139,8 +153,14 @@ export default function DriverHome() {
   const fetchTrips = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
 
+      // 🧠 If no Supabase session yet, skip clearing state
+      if (!user) {
+        console.log("⚠️ No Supabase session found — using cached trips");
+        return trips; // keep previous or cached data
+      }
+
+      // 🔹 Fetch from Supabase
       const { data: tripData, error } = await supabase
         .from("trips")
         .select("*")
@@ -149,18 +169,18 @@ export default function DriverHome() {
         .limit(20);
 
       if (error || !tripData) {
-        setTrips([]);
-        setDailyFares({});
-        setTodayFare(0);
-        return;
+        console.log("⚠️ No trips found or query error");
+        return trips;
       }
 
+      // 🔹 Fetch commuter RFID data
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
         .from("commuters")
         .select("commuter_id, rfid")
         .in("commuter_id", commuterIds);
 
+      // 🔹 Initial trip mapping
       const initialTrips = tripData.slice(0, 3).map((trip) => {
         const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
         return {
@@ -173,6 +193,7 @@ export default function DriverHome() {
 
       setTrips(initialTrips);
 
+      // 🔹 Add landmark names
       const withLandmarks = await Promise.all(
         initialTrips.map(async (trip) => {
           const startName =
@@ -189,6 +210,7 @@ export default function DriverHome() {
 
       setTrips(withLandmarks);
 
+      // 🔹 Group fares by date
       const grouped: Record<string, { totalFare: number; commuters: string[] }> = {};
       for (const trip of tripData) {
         const dateKey = new Date(trip.created_at).toLocaleDateString();
@@ -214,8 +236,12 @@ export default function DriverHome() {
 
       const todayKey = new Date().toLocaleDateString();
       setTodayFare(grouped[todayKey]?.totalFare || 0);
+
+      // ✅ Return the fetched data
+      return withLandmarks;
     } catch (err) {
       console.error("Error fetching trips:", err);
+      return trips; // fallback to last state
     }
   };
 
@@ -243,8 +269,6 @@ export default function DriverHome() {
           { event: "INSERT", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
           async (payload) => {
             const newTrip = payload.new as Trip;
-            console.log("New tap-in detected:", newTrip.trip_id);
-
             const { data: commuter } = await supabase
               .from("commuters")
               .select("rfid")
@@ -256,61 +280,55 @@ export default function DriverHome() {
                 ? await getLandmarkName(newTrip.start_lat, newTrip.start_lng)
                 : "No Data";
 
-            setTrips((prev) => {
-              const updated = [
-                {
-                  ...newTrip,
-                  rfid: commuter?.rfid || "Unknown",
-                  start_name: startName,
-                  end_name: "Pending",
-                },
-                ...prev,
-              ].slice(0, 3);
-              return updated;
-            });
+            setTrips((prev) => [
+              {
+                ...newTrip,
+                rfid: commuter?.rfid || "Unknown",
+                start_name: startName,
+                end_name: "Pending",
+              },
+              ...prev,
+            ]);
           }
         )
-        .on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "trips", filter: `driver_id=eq.${user.id}` },
-          async (payload) => {
-            const updatedTrip = payload.new as Trip;
-            console.log("Trip updated:", updatedTrip.status);
-
-            const endName =
-              updatedTrip.end_lat && updatedTrip.end_lng
-                ? await getLandmarkName(updatedTrip.end_lat, updatedTrip.end_lng)
-                : "N/A";
-
-            setTrips((prev) =>
-              prev.map((t) =>
-                t.trip_id === updatedTrip.trip_id
-                  ? { ...t, ...updatedTrip, end_name: endName }
-                  : t
-              )
-            );
-
-            if (
-              updatedTrip.status === "completed" &&
-              updatedTrip.fare_amount &&
-              !processedTrips.current.has(updatedTrip.trip_id)
-            ) {
-              processedTrips.current.add(updatedTrip.trip_id);
-              setTodayFare((prev) => prev + Number(updatedTrip.fare_amount));
-            }
-          }
-        )
-        .subscribe((status) => console.log("Realtime status:", status));
-    };
-
-    const cleanupRealtime = () => {
-      if (channel) supabase.removeChannel(channel);
+        .subscribe();
     };
 
     const setup = async () => {
-      if (!isMounted) return;
       setLoading(true);
+
+      // Step 1: Load cache
+      const cached = await AsyncStorage.getItem(CACHE_KEY);
+      if (cached) {
+        try {
+          const parsed = JSON.parse(cached);
+          setUserData(parsed.cachedDriver || null);
+          setTrips(parsed.cachedTrips || []);
+          setDailyFares(parsed.cachedDailyFares || {});
+          setTodayFare(parsed.cachedTodayFare || 0);
+          console.log("✅ Loaded cached data");
+        } catch (e) {
+          console.warn("⚠️ Invalid cache format:", e);
+        }
+      }
+
+      // Step 2: Wait for Supabase session to restore
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+
+      // Step 3: Try fetching new data (safe fallback)
       await Promise.all([fetchDriver(), fetchTrips()]);
+
+      // Step 4: Save back to cache
+      await AsyncStorage.setItem(
+        CACHE_KEY,
+        JSON.stringify({
+          cachedDriver: userData,
+          cachedTrips: trips,
+          cachedDailyFares: dailyFares,
+          cachedTodayFare: todayFare,
+        })
+      );
+
       await initRealtime();
       setLoading(false);
     };
@@ -319,15 +337,13 @@ export default function DriverHome() {
 
     appStateSubscription = AppState.addEventListener("change", async (state) => {
       if (state === "active") {
-        console.log("App resumed — reconnecting realtime...");
-        cleanupRealtime();
         await initRealtime();
       }
     });
 
     return () => {
       isMounted = false;
-      cleanupRealtime();
+      if (channel) supabase.removeChannel(channel);
       appStateSubscription?.remove();
     };
   }, []);
@@ -379,7 +395,7 @@ export default function DriverHome() {
                   { color: iotStatus === "online" ? "limegreen" : "red" },
                 ]}
               >
-                {iotStatus === "online" ? "Online" : "Offline"}
+                {iotStatus === "online" ? "IoT Online" : "IoT Offline"}
               </Text>
             </>
           )}
@@ -388,9 +404,17 @@ export default function DriverHome() {
 
       <ScrollView
         style={styles.scrollArea}
-        contentContainerStyle={[styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }]}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }
+        ]}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" colors={["#5C2928"]} />
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#5C2928" 
+            colors={["#5C2928"]} 
+          />
         }
       >
         {/* Tap-In / Tap-Out Log */}

@@ -1,15 +1,10 @@
 import React, { useEffect, useState } from "react";
-import {
-  View,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  Alert,
-} from "react-native";
+import { View, StyleSheet, Text, TouchableOpacity, Alert } from "react-native";
 import { useRouter, useRootNavigationState } from "expo-router";
 import NetInfo from "@react-native-community/netinfo";
 import { VideoView, useVideoPlayer } from "expo-video";
 import { supabase } from "@/supabase/supabaseClient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function SplashScreen() {
   const [hasConnection, setHasConnection] = useState<boolean | null>(null);
@@ -19,11 +14,9 @@ export default function SplashScreen() {
   const router = useRouter();
   const rootNavigation = useRootNavigationState();
 
+  const player = useVideoPlayer(require("@/assets/images/BayadBox.mp4"), () => {});
 
-  const player = useVideoPlayer(require("@/assets/images/BayadBox.mp4"), (p) => {
-    
-  });
-
+  // 🔹 Internet listener
   useEffect(() => {
     const unsubscribe = NetInfo.addEventListener((state) => {
       const connected = state.isConnected ?? false;
@@ -33,11 +26,10 @@ export default function SplashScreen() {
 
       if (connected) {
         setTimeout(() => {
-          console.log("Playing splash video now...");
           try {
             player.play();
           } catch (e) {
-            console.log("Video play failed:", e);
+            console.log("🎬 Video play failed:", e);
           }
         }, 500);
       }
@@ -45,46 +37,58 @@ export default function SplashScreen() {
     return () => unsubscribe();
   }, [player]);
 
+  // 🔹 Session check when splash video ends
   useEffect(() => {
     const callback = async () => {
       if (!rootNavigation?.key || !hasConnection) return;
 
       try {
         setCheckingSession(true);
-        const { data: { user } } = await supabase.auth.getUser();
 
-        if (!user) {
-          router.replace("/login");
-          return;
-        }
+        // 🧠 1. Check AsyncStorage for previous login
+        const saved = await AsyncStorage.getItem("userSession");
+        if (saved) {
+          const { email, type } = JSON.parse(saved);
 
-        const { data: commuter } = await supabase
-          .from("commuters")
-          .select("is_verified")
-          .eq("email", user.email)
-          .maybeSingle();
+          // Verify user status before routing
+          if (type === "commuter") {
+            const { data } = await supabase
+              .from("commuters")
+              .select("is_verified")
+              .eq("email", email)
+              .maybeSingle();
 
-        if (commuter) {
-          if (commuter.is_verified) {
-            router.replace("/(usertabs)/home");
-          } else {
-            router.replace("/users/UserVerification");
+            router.replace(
+              data?.is_verified
+                ? "/(usertabs)/home"
+                : "/users/UserVerification"
+            );
+            return;
           }
-          return;
+
+          if (type === "driver") {
+            const { data } = await supabase
+              .from("drivers")
+              .select("is_verified")
+              .eq("email", email)
+              .maybeSingle();
+
+            router.replace(
+              data?.is_verified
+                ? "/(drivertabs)/driverhome"
+                : "/drivers/DriverVerification"
+            );
+            return;
+          }
         }
 
-        const { data: driver } = await supabase
-          .from("drivers")
-          .select("driver_id")
-          .eq("driver_id", user.id)
-          .maybeSingle();
-
-        if (driver) {
-          router.replace("/(drivertabs)/driverhome");
-          return;
+        // 🧩 2. Fallback to Supabase session check
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          router.replace("/(usertabs)/home");
+        } else {
+          router.replace("/login");
         }
-
-        router.replace("/login");
       } catch (error) {
         console.error("Session check error:", error);
         router.replace("/login");
@@ -105,7 +109,7 @@ export default function SplashScreen() {
     if (state.isConnected) {
       setHasConnection(true);
       setShowNoInternet(false);
-      console.log("Internet restored — starting video");
+      console.log("🌐 Internet restored — restarting video");
       player.play();
     } else {
       setHasConnection(false);
@@ -117,7 +121,7 @@ export default function SplashScreen() {
   if (hasConnection === null) {
     return (
       <View style={styles.center}>
-        <Text style={{ color: "white" }}>Checking internet...</Text>
+        <Text style={{ color: "black" }}>Checking internet...</Text>
       </View>
     );
   }
@@ -157,14 +161,11 @@ const styles = StyleSheet.create({
   },
   center: {
     flex: 1,
-    backgroundColor: "black",
+    backgroundColor: "white",
     justifyContent: "center",
     alignItems: "center",
   },
-  video: {
-    width: "100%",
-    height: "100%",
-  },
+  video: { width: "100%", height: "100%" },
   modalOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: "rgba(0,0,0,0.8)",
@@ -195,9 +196,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 30,
     borderRadius: 8,
   },
-  retryText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
+  retryText: { color: "#fff", fontSize: 16, fontWeight: "600" },
 });

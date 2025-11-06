@@ -86,11 +86,11 @@ export default function TabsLayout() {
         />
 
         <Tabs.Screen
-          name="topup"
+          name="trips"
           options={{
-            title: "Top-Up History",
+            title: "Trip History",
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="card" size={size} color={color} />
+              <Ionicons name="map" size={size} color={color} />
             ),
           }}
         />
@@ -122,11 +122,11 @@ export default function TabsLayout() {
         />
 
         <Tabs.Screen
-          name="trips"
+          name="topup"
           options={{
-            title: "Trip History",
+            title: "Top-Up History",
             tabBarIcon: ({ color, size }) => (
-              <Ionicons name="map" size={size} color={color} />
+              <Ionicons name="card" size={size} color={color} />
             ),
           }}
         />

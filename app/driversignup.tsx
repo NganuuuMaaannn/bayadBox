@@ -114,7 +114,7 @@ export default function DriverSignup() {
         const profile = { firstName, lastName, email, plateNumber, plateImage };
         await postLoginSetup(loginData.user.id, profile);
       }
-      
+
       setSuccessModal({ visible: true, message: "Welcome!, Driver account created and logged in automatically." });
     } catch (error) {
       console.error("Driver signup error:", error);
@@ -248,13 +248,26 @@ export default function DriverSignup() {
             <Text style={styles.signUpText}>Sign Up</Text>
           </TouchableOpacity>
 
-          <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Already have an account? </Text>
-            <TouchableOpacity onPress={() => router.push("/login")}>
-              <Text style={styles.signupLink}>Login</Text>
-            </TouchableOpacity>
+          <View style={styles.termsContainer}>
+            <Text style={styles.termsText}>
+              By signing up, you agree to our{" "}
+              <Text style={styles.termsLink} onPress={() => router.push("../both/termscondition")}>
+                Terms & Conditions
+              </Text>{" "}
+              and{" "}
+              <Text style={styles.termsText}>
+                Privacy Policy
+              </Text>.
+            </Text>
           </View>
+
         </KeyboardAwareScrollView>
+        <View style={styles.signupContainer}>
+          <Text style={styles.signupText}>Already have an account? </Text>
+          <TouchableOpacity onPress={() => router.push("/login")}>
+            <Text style={styles.signupLink}>Login</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     </SafeAreaProvider>
   );
@@ -321,7 +334,28 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   signUpText: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  signupContainer: { flexDirection: "row", marginTop: 15, marginBottom: 30 },
+  termsContainer: {
+    marginTop: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 10,
+  },
+  termsText: {
+    textAlign: "center",
+    color: "#666",
+    lineHeight: 18,
+  },
+  termsLink: {
+    color: "#5C2928",
+    fontWeight: "bold",
+    textDecorationLine: "underline"
+  },
+  signupContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 20
+  },
   signupText: { color: "#666" },
   signupLink: { color: "#5C2928", fontWeight: "bold" },
   eyeIcon: {

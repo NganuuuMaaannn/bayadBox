@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/supabase/supabaseClient";
 
 interface Trip {
@@ -41,41 +42,69 @@ type TopupItem = {
 export default function HomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+
   const [topUpHistory, setTopUpHistory] = useState<TopupItem[]>([]);
   const [tripsByDate, setTripsByDate] = useState<Record<string, Trip[]>>({});
   const [balance, setBalance] = useState<number>(0);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingTrips, setLoadingTrips] = useState(true);
-  const landmarkCache = useRef(new Map<string, string>()).current;
+  const [landmarkCache, setLandmarkCache] = useState<Map<string, string>>(new Map());
+
+  const CACHE_KEY = "commuter:homeCache";
+  const LANDMARK_CACHE_KEY = "commuter:landmarksCache";
+
+  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
   /** Reverse geocode */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
     if (landmarkCache.has(key)) return landmarkCache.get(key)!;
-    try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-        { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
-      );
-      if (!res.ok) return "Unknown";
-      const data = await res.json();
-      const name = data.display_name?.split(",")[0] || "Unknown";
-      landmarkCache.set(key, name);
-      return name;
-    } catch {
-      return "Unknown";
+
+    const fetchName = async (): Promise<string> => {
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
+          { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
+        );
+        if (!res.ok) return "Unknown";
+        const data = await res.json();
+        const name = data.display_name?.split(",")[0] || "Unknown";
+        return name;
+      } catch {
+        return "Unknown";
+      }
+    };
+
+    await delay(250); // slow down requests
+    let name = await fetchName();
+    if (name === "Unknown") {
+      console.log(`⚠️ Retry geocode for ${key}`);
+      await delay(600);
+      name = await fetchName();
     }
+
+    const updated = new Map(landmarkCache);
+    updated.set(key, name);
+    setLandmarkCache(updated);
+    await AsyncStorage.setItem(LANDMARK_CACHE_KEY, JSON.stringify(Object.fromEntries(updated)));
+
+    return name;
   };
 
   /** Load balance + top-ups */
   const loadTopUps = async () => {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      console.log("⚠️ No Supabase user yet — using cached balance/topups");
+      return;
+    }
+
     const { data: commuter } = await supabase
       .from("commuters")
       .select("balance")
       .eq("commuter_id", user.id)
       .single();
+
     if (commuter) setBalance(commuter.balance);
 
     const { data } = await supabase
@@ -97,59 +126,57 @@ export default function HomeScreen() {
   };
 
   /** Load 5 most recent trips */
-  const loadTrips = async () => {
-    try {
-      setLoadingTrips(true);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+  const loadTrips = async (showSpinner = true) => {
+    if (showSpinner) setLoadingTrips(true);
 
-      const { data: tripData, error } = await supabase
-        .from("trips")
-        .select("*")
-        .eq("commuter_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(5);
-
-      if (error || !tripData) {
-        setTripsByDate({});
-        return;
-      }
-
-      const groupByDate = (trips: Trip[]) => {
-        const grouped: Record<string, Trip[]> = {};
-        for (const trip of trips) {
-          const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
-            year: "numeric",
-            month: "long",
-            day: "numeric",
-          });
-          if (!grouped[dateKey]) grouped[dateKey] = [];
-          grouped[dateKey].push(trip);
-        }
-        return grouped;
-      };
-
-      const tripsCopy = tripData.map((t) => ({ ...t }));
-      setTripsByDate(groupByDate(tripsCopy));
-
-      tripsCopy.forEach(async (trip, index) => {
-        let changed = false;
-        if (trip.start_lat && trip.start_lng && !trip.start_name) {
-          trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
-          changed = true;
-        }
-        if (trip.end_lat && trip.end_lng && trip.status !== "pending" && !trip.end_name) {
-          trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
-          changed = true;
-        }
-        if (changed) {
-          tripsCopy[index] = { ...trip };
-          setTripsByDate(groupByDate(tripsCopy));
-        }
-      });
-    } finally {
-      setLoadingTrips(false);
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      if (showSpinner) setLoadingTrips(false);
+      return;
     }
+
+    const { data: trips, error } = await supabase
+      .from("trips")
+      .select("*")
+      .eq("commuter_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(5);
+
+    if (error || !trips) {
+      setTripsByDate({});
+      if (showSpinner) setLoadingTrips(false);
+      return;
+    }
+
+    // 🧠 Pre-resolve landmarks before updating state
+    const resolved = await Promise.all(
+      trips.map(async (t) => {
+        const start_name =
+          t.start_lat && t.start_lng ? await getLandmarkName(t.start_lat, t.start_lng) : "No Data";
+        const end_name =
+          t.end_lat && t.end_lng && t.status !== "pending"
+            ? await getLandmarkName(t.end_lat, t.end_lng)
+            : t.status === "pending"
+            ? "Pending"
+            : "N/A";
+        return { ...t, start_name, end_name };
+      })
+    );
+
+    // Group by date
+    const grouped: Record<string, Trip[]> = {};
+    resolved.forEach((trip) => {
+      const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+      if (!grouped[dateKey]) grouped[dateKey] = [];
+      grouped[dateKey].push(trip);
+    });
+
+    setTripsByDate(grouped);
+    if (showSpinner) setLoadingTrips(false);
   };
 
   /** Manual refresh */
@@ -160,12 +187,60 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    Promise.all([loadTopUps(), loadTrips()]);
+    (async () => {
+      const stored = await AsyncStorage.getItem(LANDMARK_CACHE_KEY);
+      if (stored) {
+        try {
+          setLandmarkCache(new Map(Object.entries(JSON.parse(stored))));
+          console.log("✅ Loaded landmark cache");
+        } catch {}
+      }
+    })();
+  }, []);
+
+  useEffect(() => {
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const setup = async () => {
+      const cached = await AsyncStorage.getItem(CACHE_KEY);
+      if (cached) {
+        try {
+          const { balance, topUpHistory, tripsByDate } = JSON.parse(cached);
+          setBalance(balance);
+          setTopUpHistory(topUpHistory);
+          setTripsByDate(tripsByDate);
+          setLoadingTrips(false);
+          console.log("✅ Loaded cached home data instantly");
+        } catch {
+          console.log("⚠️ Cache read failed");
+        }
+      }
+
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        console.log("⚠️ No user yet — retrying setup in 1.5s...");
+        retryTimer = setTimeout(setup, 1500);
+        return;
+      }
+
+      await Promise.all([loadTopUps(), loadTrips(true)]);
+      await AsyncStorage.setItem(
+        CACHE_KEY,
+        JSON.stringify({ balance, topUpHistory, tripsByDate })
+      );
+      console.log("✅ Initial data loaded successfully.");
+    };
+
+    setup();
+    return () => {
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, []);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([loadTopUps(), loadTrips()]);
+      console.log("Screen focused — refreshing home data silently...");
+      loadTopUps();
     }, [])
   );
 
@@ -174,7 +249,6 @@ export default function HomeScreen() {
     return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   };
 
-  /** ✨ Animated text for landmark */
   const AnimatedLandmark = ({ text }: { text: string }) => {
     const fadeAnim = useRef(new Animated.Value(0)).current;
     useEffect(() => {
@@ -189,7 +263,6 @@ export default function HomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Balance Card */}
       <View style={styles.balanceCard}>
         <View>
           <Text style={styles.balanceLabel}>RFID BALANCE</Text>
@@ -204,7 +277,6 @@ export default function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Scroll Content */}
       <ScrollView
         style={styles.scrollArea}
         contentContainerStyle={[
@@ -240,7 +312,7 @@ export default function HomeScreen() {
           </View>
         </View>
 
-        {/* Trip History (same as TripHistoryScreen but limited) */}
+        {/* Trip History */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={styles.tripTitle}>TRIP HISTORY</Text>
@@ -268,7 +340,6 @@ export default function HomeScreen() {
                           }`}
                         />
                       </View>
-
                       <View style={styles.rowBetween}>
                         <Text style={styles.distance}>
                           Trip {trip.status === "completed" ? "Complete" : "In Progress"} (
@@ -278,7 +349,6 @@ export default function HomeScreen() {
                           - ₱ {trip.fare_amount?.toFixed(2) || "0.00"}
                         </Text>
                       </View>
-
                       <View style={styles.rowBetween}>
                         <Text style={styles.timeText}>
                           Tap-In: {formatTime(trip.created_at)}{" "}
@@ -355,7 +425,6 @@ const styles = StyleSheet.create({
     shadowRadius: 0.3,
     elevation: 8,
   },
-  // Trip styles
   dateHeader: {
     fontSize: 15,
     fontWeight: "bold",
@@ -391,9 +460,14 @@ const styles = StyleSheet.create({
   },
   completedText: { backgroundColor: "green" },
   pendingText: { backgroundColor: "red" },
-  // Topup
-  historyRow: { marginBottom: 12},
-  historyBottomRow: { flexDirection: "row", justifyContent: "space-between", borderBottomWidth: 0.3, borderColor: "#ddd", paddingBottom: 10 },
+  historyRow: { marginBottom: 12 },
+  historyBottomRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    borderBottomWidth: 0.3,
+    borderColor: "#ddd",
+    paddingBottom: 10,
+  },
   historyDate: { fontSize: 12, color: "#555", marginBottom: 2 },
   historyDesc: { fontSize: 16, fontWeight: "bold", flex: 1 },
   topupHistoryAmount: { fontWeight: "bold", fontSize: 16, color: "#008000" },

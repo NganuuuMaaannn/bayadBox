@@ -4,6 +4,7 @@ import { Image, StyleSheet, Text, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-aware-scroll-view";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { supabase } from "../supabase/supabaseClient";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 import CustomInput from "@/components/CustomInput";
 import PasswordInput from "@/components/PasswordInput";
@@ -41,26 +42,30 @@ export default function LoginScreen() {
       }
 
       if (userId && userEmail) {
-        /** Check Commuter Account */
+        // --- Check Commuter Account ---
         const { data: commuterRow, error: commuterError } = await supabase
           .from("commuters")
           .select("commuter_id, is_verified")
-          .eq("email", userEmail) // email instead of commuter_id
+          .eq("email", userEmail)
           .maybeSingle();
 
         if (commuterError) throw commuterError;
 
         if (commuterRow) {
+          await AsyncStorage.setItem(
+            "userSession",
+            JSON.stringify({ email: userEmail, type: "commuter" })
+          );
+
           if (commuterRow.is_verified === false) {
             router.replace("/users/UserVerification" as Href);
-            return;
           } else {
             router.replace("/(usertabs)/home" as Href);
-            return;
           }
+          return;
         }
 
-        /** Check Driver Account */
+        // --- Check Driver Account ---
         const { data: driverRow, error: driverError } = await supabase
           .from("drivers")
           .select("driver_id, is_verified")
@@ -70,13 +75,17 @@ export default function LoginScreen() {
         if (driverError) throw driverError;
 
         if (driverRow) {
+          await AsyncStorage.setItem(
+            "userSession",
+            JSON.stringify({ email: userEmail, type: "driver" })
+          );
+
           if (driverRow.is_verified === false) {
             router.replace("/drivers/DriverVerification" as Href);
-            return;
           } else {
             router.replace("/(drivertabs)/driverhome" as Href);
-            return;
           }
+          return;
         }
       }
     } catch (err) {
@@ -121,16 +130,17 @@ export default function LoginScreen() {
             onPress={handleSignIn}
           />
 
-          <View style={styles.signupContainer}>
-            <Text style={styles.signupText}>Don’t have an account? </Text>
-            <Text
-              style={styles.signupLink}
-              onPress={() => router.push("/signupoption")}
-            >
-              Sign Up
-            </Text>
-          </View>
         </KeyboardAwareScrollView>
+
+        <View style={styles.signupContainer}>
+          <Text style={styles.signupText}>Don’t have an account? </Text>
+          <Text
+            style={styles.signupLink}
+            onPress={() => router.push("/signupoption")}
+          >
+            Sign Up
+          </Text>
+        </View>
 
         <ErrorModal
           visible={errorModalVisible}
@@ -149,7 +159,12 @@ const styles = StyleSheet.create({
   logo: { width: 200, height: 200 },
   title: { fontSize: 26, fontWeight: "bold", marginTop: 30, alignSelf: "flex-start" },
   subtitle: { fontSize: 14, color: "#666", marginBottom: 20, alignSelf: "flex-start" },
-  signupContainer: { flexDirection: "row", marginTop: 15 },
+  signupContainer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingVertical: 20,
+  },
   signupText: { color: "#666" },
   signupLink: { color: "#5C2928", fontWeight: "bold" },
 });
