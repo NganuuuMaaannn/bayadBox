@@ -137,7 +137,6 @@ export default function SignUpScreen() {
         idImageUrl = publicUrl.publicUrl;
       }
 
-      // Create commuter record with is_verified=false
       const { error: insertError } = await supabase.from("commuters").insert([
         {
           commuter_id: userId,
@@ -146,7 +145,6 @@ export default function SignUpScreen() {
           email,
           id_type: idType,
           id_image_url: idImageUrl,
-          is_verified: false, // default pending
         },
       ]);
 
@@ -155,7 +153,7 @@ export default function SignUpScreen() {
       // Show success
       setSuccessModal({
         visible: true,
-        message: "Account created successfully. Waiting for admin verification.",
+        message: "Account created successfully.",
       });
     } catch (err) {
       console.error("signup error:", err);
@@ -181,7 +179,7 @@ export default function SignUpScreen() {
           message={successModal.message}
           onClose={() => {
             setSuccessModal({ visible: false, message: "" });
-            router.replace("/users/UserVerification");
+            router.replace("/(usertabs)/home");
           }}
         />
 
