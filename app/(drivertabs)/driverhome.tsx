@@ -105,6 +105,43 @@ export default function DriverHome() {
     };
   }, []);
 
+  // 🔄 Realtime subscription for capacity updates
+  useEffect(() => {
+    let capacityChannel: any;
+
+    const subscribeToCapacity = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      capacityChannel = supabase
+        .channel("driver-capacity-realtime")
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "drivers",
+            filter: `driver_id=eq.${user.id}`,
+          },
+          (payload) => {
+            const updated = payload.new;
+            setUserData((prev: any) => ({
+              ...prev,
+              capacity_current: updated.capacity_current,
+              capacity_max: updated.capacity_max,
+            }));
+          }
+        )
+        .subscribe();
+    };
+
+    subscribeToCapacity();
+
+    return () => {
+      if (capacityChannel) supabase.removeChannel(capacityChannel);
+    };
+  }, []);
+
   /** Reverse geocode with caching */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
@@ -357,6 +394,16 @@ export default function DriverHome() {
   const handleTapInTapOut = () => router.replace("/(drivertabs)/drivertapintapout");
   const handleSummary = () => router.replace("/(drivertabs)/driversummary");
 
+  const getCapacityColor = (current: number, max: number) => {
+    if (!max || max === 0) return "rgba(0,255,0,0.3)";
+    const ratio = current / max;
+
+    if (current === 0) return "rgba(0,255,0,0.3)"; // Green when empty
+    if (ratio >= 1) return "rgba(255,0,0,0.3)"; // Red when full
+    if (ratio >= 0.5) return "rgba(255,255,0,0.3)"; // Yellow when half
+    return "rgba(0,255,0,0.3)"; // Default green for below half
+  };
+
   return (
     <SafeAreaView style={styles.container}>
       {/* Header */}
@@ -382,22 +429,39 @@ export default function DriverHome() {
             </>
           ) : (
             <>
-              <Entypo
-                name="dot-single"
-                style={[
-                  styles.titleIcon,
-                  { color: iotStatus === "online" ? "limegreen" : "red" },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.onlineText,
-                  { color: iotStatus === "online" ? "limegreen" : "red" },
-                ]}
-              >
-                {iotStatus === "online" ? "IoT Online" : "IoT Offline"}
-              </Text>
+              <View style={styles.IoTstatus}>
+                <Entypo
+                  name="dot-single"
+                  style={[
+                    styles.titleIcon,
+                    { color: iotStatus === "online" ? "limegreen" : "red" },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.onlineText,
+                    { color: iotStatus === "online" ? "limegreen" : "red" },
+                  ]}
+                >
+                  {iotStatus === "online" ? "IoT Online" : "IoT Offline"}
+                </Text>
+              </View>
             </>
+          )}
+          {userData && (
+            <View
+              style={[
+                styles.capacityContainer,
+                { backgroundColor: getCapacityColor(userData.capacity_current, userData.capacity_max) },
+              ]}
+            >
+              <Text style={styles.capacityText}>
+                Passenger:{" "}
+                <Text style={styles.capacityNumbers}>
+                  {userData.capacity_current ?? 0}/{userData.capacity_max ?? 0}
+                </Text>
+              </Text>
+            </View>
           )}
         </View>
       </View>
@@ -409,11 +473,11 @@ export default function DriverHome() {
           styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }
         ]}
         refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={onRefresh} 
-            tintColor="#5C2928" 
-            colors={["#5C2928"]} 
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#5C2928"
+            colors={["#5C2928"]}
           />
         }
       >
@@ -552,7 +616,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 20, fontWeight: "bold", color: "#fff" },
   subHeader: { color: "#fff", fontSize: 10, marginTop: 2 },
-  statusContainer: { flexDirection: "row", alignItems: "center" },
+  statusContainer: { flexDirection: "column", alignItems: "center" },
   titleIcon: { color: "limegreen", fontSize: 20, marginRight: 1 },
   onlineText: { color: "limegreen", fontWeight: "bold" },
   section: { marginTop: 0, marginBottom: 20 },
@@ -630,5 +694,25 @@ const styles = StyleSheet.create({
   modalButtonText: {
     color: "white",
     fontWeight: "bold",
+  },
+  capacityContainer: {
+    marginTop: 6,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    alignSelf: "flex-start",
+  },
+  capacityText: {
+    color: "white",
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  capacityNumbers: {
+    color: "#fff",
+    fontWeight: "bold",
+  },
+  IoTstatus: {
+    flexDirection: "row",
+    alignItems: "center"
   },
 });
