@@ -1,6 +1,4 @@
 // screens/SignUp.tsx
-import { Picker } from "@react-native-picker/picker";
-import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import React, { useState } from "react";
@@ -19,18 +17,16 @@ import AnimatedErrorModal from "../components/AnimatedErrorModal";
 import AnimatedSuccessModal from "../components/AnimatedSuccessModal";
 import { supabase } from "../supabase/supabaseClient";
 
-type IdType = "Regular" | "Student ID" | "Senior/PWD ID";
-
 export default function SignUpScreen() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
-  const [idType, setIdType] = useState<IdType>("Regular");
-  const [idImage, setIdImage] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [registrationCode, setRegistrationCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
   const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({
     visible: false,
     message: "",
@@ -43,35 +39,11 @@ export default function SignUpScreen() {
   const router = useRouter();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  /** Pick ID image */
-  const pickImage = async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      setErrorModal({
-        visible: true,
-        message: "Permission Required — please allow access to photos.",
-      });
-      return;
-    }
-
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-
-    if (!result.canceled && result.assets?.length) {
-      setIdImage(result.assets[0].uri);
-    }
-  };
-
-  /** Handle Sign Up */
   const handleSignUp = async () => {
     try {
       if (loading) return;
 
-      if (!firstName.trim() || !lastName.trim() || !email.trim()) {
+      if (!firstName.trim() || !lastName.trim() || !email.trim() || !registrationCode.trim()) {
         setErrorModal({ visible: true, message: "All fields are required." });
         return;
       }
@@ -90,17 +62,26 @@ export default function SignUpScreen() {
         setErrorModal({ visible: true, message: "Passwords do not match." });
         return;
       }
-      if (idType !== "Regular" && !idImage) {
-        setErrorModal({
-          visible: true,
-          message: "Please upload an image of your ID.",
-        });
-        return;
-      }
 
       setLoading(true);
 
-      // Create auth account
+      // 🔍 1. Check RFID registration code
+      const { data: card, error: cardError } = await supabase
+        .from("rfid_cards")
+        .select("*")
+        .eq("registration_code", registrationCode)
+        .eq("is_registered", false)
+        .single();
+
+      if (cardError || !card) {
+        setErrorModal({
+          visible: true,
+          message: "Invalid or already used registration code.",
+        });
+        setLoading(false)
+        return;
+      }
+
       const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
         email,
         password,
@@ -112,50 +93,35 @@ export default function SignUpScreen() {
 
       const userId = signUpData.user.id;
 
-      // Save tokens
       const { access_token, refresh_token } = signUpData.session;
       await SecureStore.setItemAsync("access_token", access_token);
       await SecureStore.setItemAsync("refresh_token", refresh_token);
 
-      // Upload ID image if any
-      let idImageUrl: string | null = null;
-      if (idImage) {
-        const fileExt = idImage.split(".").pop()?.toLowerCase() || "jpg";
-        const fileName = `${userId}.${fileExt}`;
-        const filePath = `commuter_ids/${fileName}`;
-        const imageRes = await fetch(idImage);
-        const blob = await imageRes.blob();
-
-        const { error: uploadError } = await supabase.storage
-          .from("commuter-ids")
-          .upload(filePath, blob, { upsert: true, contentType: "image/jpeg" });
-        if (uploadError) throw uploadError;
-
-        const { data: publicUrl } = supabase.storage
-          .from("commuter-ids")
-          .getPublicUrl(filePath);
-        idImageUrl = publicUrl.publicUrl;
-      }
-
-      // Create commuter record with is_verified=false
       const { error: insertError } = await supabase.from("commuters").insert([
         {
           commuter_id: userId,
           first_name: firstName,
           last_name: lastName,
           email,
-          id_type: idType,
-          id_image_url: idImageUrl,
-          is_verified: false, // default pending
         },
       ]);
-
       if (insertError) throw insertError;
 
-      // Show success
+      // 🔗 5. Link RFID to this commuter
+      const { error: updateError } = await supabase
+        .from("rfid_cards")
+        .update({
+          is_registered: true,
+          commuter_id: userId,
+          activated_at: new Date(),
+        })
+        .eq("registration_code", registrationCode);
+      if (updateError) throw updateError;
+
+      // ✅ 6. Success
       setSuccessModal({
         visible: true,
-        message: "Account created successfully. Waiting for admin verification.",
+        message: "Account created and RFID activated successfully!",
       });
     } catch (err) {
       console.error("signup error:", err);
@@ -171,17 +137,20 @@ export default function SignUpScreen() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeArea}>
+        {/* Error Modal */}
         <AnimatedErrorModal
           visible={errorModal.visible}
           message={errorModal.message}
           onClose={() => setErrorModal({ visible: false, message: "" })}
         />
+
+        {/* Success Modal */}
         <AnimatedSuccessModal
           visible={successModal.visible}
           message={successModal.message}
           onClose={() => {
             setSuccessModal({ visible: false, message: "" });
-            router.replace("/users/UserVerification");
+            router.replace("/(usertabs)/home");
           }}
         />
 
@@ -191,6 +160,7 @@ export default function SignUpScreen() {
           extraScrollHeight={30}
           keyboardShouldPersistTaps="handled"
         >
+          {/* Header */}
           <View style={styles.headerContainer}>
             <View style={styles.textContainer}>
               <Text style={styles.title}>Commuter</Text>
@@ -203,6 +173,7 @@ export default function SignUpScreen() {
             />
           </View>
 
+          {/* Inputs */}
           <TextInput
             style={styles.input}
             placeholder="First name"
@@ -222,6 +193,12 @@ export default function SignUpScreen() {
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Registration Code"
+            value={registrationCode}
+            onChangeText={setRegistrationCode}
           />
 
           {/* Password */}
@@ -272,30 +249,7 @@ export default function SignUpScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* ID Type */}
-          <View style={styles.pickerContainer}>
-            <Picker
-              selectedValue={idType}
-              onValueChange={(itemValue) => setIdType(itemValue as IdType)}
-            >
-              <Picker.Item label="Regular" value="Regular" />
-              <Picker.Item label="Student ID" value="Student ID" />
-              <Picker.Item label="Senior/PWD ID" value="Senior/PWD ID" />
-            </Picker>
-          </View>
-
-          {/* Upload ID */}
-          {(idType === "Student ID" || idType === "Senior/PWD ID") && (
-            <>
-              <TouchableOpacity style={styles.uploadButton} onPress={pickImage}>
-                <Text style={styles.uploadText}>
-                  {idImage ? "Change ID Image" : "Upload ID Image"}
-                </Text>
-              </TouchableOpacity>
-              {idImage && <Image source={{ uri: idImage }} style={styles.idPreview} />}
-            </>
-          )}
-
+          {/* Sign Up Button */}
           <TouchableOpacity
             style={styles.signInButton}
             onPress={handleSignUp}
@@ -308,6 +262,7 @@ export default function SignUpScreen() {
             )}
           </TouchableOpacity>
 
+          {/* Terms */}
           <View style={styles.termsContainer}>
             <Text style={styles.termsText}>
               By signing up, you agree to our{" "}
@@ -315,13 +270,12 @@ export default function SignUpScreen() {
                 Terms & Conditions
               </Text>{" "}
               and{" "}
-              <Text style={styles.termsText}>
-                Privacy Policy
-              </Text>.
+              <Text style={styles.termsText}>Privacy Policy</Text>.
             </Text>
           </View>
-
         </KeyboardAwareScrollView>
+
+        {/* Already have account */}
         <View style={styles.signupContainer}>
           <Text style={styles.signupText}>Already have an account? </Text>
           <TouchableOpacity onPress={() => router.push("/login")}>
@@ -371,24 +325,6 @@ const styles = StyleSheet.create({
   },
   passwordInput: { flex: 1, height: 50, paddingHorizontal: 15 },
   eyeButton: { paddingHorizontal: 10 },
-  pickerContainer: {
-    width: "100%",
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    backgroundColor: "#fff",
-    marginBottom: 15,
-  },
-  uploadButton: {
-    backgroundColor: "#5C2928",
-    paddingVertical: 15,
-    borderRadius: 8,
-    width: "100%",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  uploadText: { color: "#fff", fontSize: 16, fontWeight: "600" },
-  idPreview: { width: "100%", height: 220, borderRadius: 8, marginBottom: 15 },
   signInButton: {
     backgroundColor: "#5C2928",
     paddingVertical: 15,
@@ -398,7 +334,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   signInText: { color: "#fff", fontSize: 16, fontWeight: "600" },
-    termsContainer: {
+  termsContainer: {
     marginTop: 15,
     alignItems: "center",
     justifyContent: "center",
@@ -412,7 +348,7 @@ const styles = StyleSheet.create({
   termsLink: {
     color: "#5C2928",
     fontWeight: "bold",
-    textDecorationLine: "underline"
+    textDecorationLine: "underline",
   },
   signupContainer: {
     flexDirection: "row",
