@@ -100,7 +100,7 @@ export default function HomeScreen() {
     }
 
     const { data: commuter } = await supabase
-      .from("commuters")
+      .from("rfid_cards")
       .select("balance")
       .eq("commuter_id", user.id)
       .single();

@@ -39,10 +39,21 @@ export default function TripHistoryScreen() {
 
         // fetch commuter record linked to this user
         const { data, error } = await supabase
-          .from("commuters")
-          .select("*")
-          .eq("commuter_id", user.id)
-          .maybeSingle();
+        .from("commuters")
+        .select(`
+          commuter_id,
+          first_name,
+          last_name,
+          email,
+          rfid_cards (
+            rfid_tag,
+            card_type,
+            balance,
+            activated_at
+          )
+        `)
+        .eq("commuter_id", user.id)
+        .maybeSingle();
 
         if (error) throw error;
         if (data) setUserData(data);
@@ -138,16 +149,16 @@ export default function TripHistoryScreen() {
               <Text style={styles.profileName}>
                 {userData.first_name} {userData.last_name}
               </Text>
-              <Text style={styles.profileSub}>RFID: {userData.rfid ?? "N/A"}</Text>
+              <Text style={styles.profileSub}>RFID: {userData?.rfid_cards?.[0]?.rfid_tag ?? "N/A"}</Text>
               <Text style={styles.profileSub}>{userData.email}</Text>
-              <View style={styles.verifyRow}>
+              {/* <View style={styles.verifyRow}>
                 <Ionicons name="checkmark-circle" size={14} color="lime" />
                 <Text style={styles.verifiedText}>
                   {userData.id_type !== "Regular"
                     ? `${userData.id_type} Verified`
                     : "Regular Commuter"}
                 </Text>
-              </View>
+              </View> */}
             </>
           ) : (
             <Text style={styles.profileName}>No user data</Text>
