@@ -37,13 +37,26 @@ export default function EditProfileScreen() {
       }
 
       const { data, error } = await supabase
-        .from("commuters")
-        .select("*")
-        .eq("commuter_id", user.id)
-        .maybeSingle();
+      .from("commuters")
+      .select(`
+        commuter_id,
+        first_name,
+        last_name,
+        email,
+        rfid_cards (
+          rfid_tag,
+          card_type,
+          balance,
+          activated_at
+        )
+      `)
+      .eq("commuter_id", user.id)
+      .maybeSingle();
+    
 
       if (error) throw error;
       setUserData(data);
+      console.log(userData?.rfid_cards)
     } catch (err) {
       console.error("Error fetching user data:", err);
     } finally {
@@ -114,14 +127,14 @@ export default function EditProfileScreen() {
 
               <View style={styles.detailRow}>
                 <Text style={styles.label}>RFID</Text>
-                <Text style={styles.rfidValue}>{userData.rfid ?? "N/A"}</Text>
+                <Text style={styles.rfidValue}>{userData?.rfid_cards?.[0]?.rfid_tag ?? "N/A"}</Text>
               </View>
 
               <View style={styles.detailRow}>
                 <Text style={styles.label}>ID Type</Text>
                 <Text style={styles.value}>
-                  {userData.id_type !== "Regular"
-                    ? `${userData.id_type} Verified`
+                  {userData?.rfid_cards?.[0]?.card_type !== "Regular"
+                    ? `${userData?.rfid_cards?.[0]?.card_type} Commuter`
                     : "Regular Commuter"}
                 </Text>
               </View>

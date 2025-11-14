@@ -30,19 +30,22 @@ export default function TopUpScreen() {
 
   const quickAmounts = [50, 100, 200, 500];
 
-  /** Load current balance */
   const loadBalance = async () => {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
-    const { data, error } = await supabase
-      .from("commuters")
-      .select("balance")
-      .eq("commuter_id", user.id)
-      .single();
-    if (!error && data) setBalance(data.balance);
-  };
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data, error } = await supabase
+    .from("rfid_cards")
+    .select("rfid_tag, balance")
+    .eq("commuter_id", user.id)
+    .eq("is_registered", true)
+    .single();
+
+  if (!error && data) {
+    setBalance(data.balance);
+  }
+};
+
 
   useEffect(() => {
     loadBalance();

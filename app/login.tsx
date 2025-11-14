@@ -42,27 +42,41 @@ export default function LoginScreen() {
       }
 
       if (userId && userEmail) {
-        // --- Check Commuter Account ---
         const { data: commuterRow, error: commuterError } = await supabase
           .from("commuters")
-          .select("commuter_id, is_verified")
+          .select("commuter_id")
           .eq("email", userEmail)
           .maybeSingle();
 
         if (commuterError) throw commuterError;
 
-        if (commuterRow) {
-          await AsyncStorage.setItem(
-            "userSession",
-            JSON.stringify({ email: userEmail, type: "commuter" })
-          );
+        if (!commuterRow) {
+          throw new Error("Commuter record not found.");
+        }
 
-          if (commuterRow.is_verified === false) {
-            router.replace("/users/UserVerification" as Href);
-          } else {
-            router.replace("/(usertabs)/home" as Href);
-          }
-          return;
+        const { data: rfidCard, error: rfidError } = await supabase
+          .from("rfid_cards")
+          .select("rfid_tag, is_registered")
+          .eq("commuter_id", commuterRow.commuter_id)
+          .eq("is_registered", true)
+          .maybeSingle();
+
+        if (rfidError) throw rfidError;
+
+        // 3. Store session info locally
+        await AsyncStorage.setItem(
+          "userSession",
+          JSON.stringify({
+            email: userEmail,
+            type: "commuter",
+            rfid_tag: rfidCard?.rfid_tag ?? null,
+          })
+        );
+
+        if (!rfidCard) {
+          //Add New Screen or sumthn
+        } else {
+          router.replace("/(usertabs)/home" as Href);
         }
 
         // --- Check Driver Account ---
