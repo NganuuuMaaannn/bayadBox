@@ -25,45 +25,39 @@ export default function LoginScreen() {
       if (loading) return;
       setLoading(true);
 
+      // Sign in Supabase
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
-
       if (error) throw error;
 
       const userId = data.user?.id;
       const userEmail = data.user?.email;
 
+      // Tokens
       if (data.session) {
-        const { access_token, refresh_token } = data.session;
-        await SecureStore.setItemAsync("access_token", access_token);
-        await SecureStore.setItemAsync("refresh_token", refresh_token);
+        await SecureStore.setItemAsync("access_token", data.session.access_token);
+        await SecureStore.setItemAsync("refresh_token", data.session.refresh_token);
       }
 
-      if (userId && userEmail) {
-        const { data: commuterRow, error: commuterError } = await supabase
-          .from("commuters")
-          .select("commuter_id")
-          .eq("email", userEmail)
-          .maybeSingle();
+      // --- COMMUTER LOGIN CHECK ---
+      const { data: commuterRow } = await supabase
+        .from("commuters")
+        .select("commuter_id")
+        .eq("email", userEmail)
+        .maybeSingle();
 
-        if (commuterError) throw commuterError;
-
-        if (!commuterRow) {
-          throw new Error("Commuter record not found.");
-        }
-
-        const { data: rfidCard, error: rfidError } = await supabase
+      if (commuterRow) {
+        // Check RFID
+        const { data: rfidCard } = await supabase
           .from("rfid_cards")
           .select("rfid_tag, is_registered")
           .eq("commuter_id", commuterRow.commuter_id)
           .eq("is_registered", true)
           .maybeSingle();
 
-        if (rfidError) throw rfidError;
-
-        // 3. Store session info locally
+        // Save commuter session
         await AsyncStorage.setItem(
           "userSession",
           JSON.stringify({
@@ -73,46 +67,49 @@ export default function LoginScreen() {
           })
         );
 
+        // If no RFID card yet → go to your custom screen
         if (!rfidCard) {
-          //Add New Screen or sumthn
-        } else {
-          router.replace("/(usertabs)/home" as Href);
-        }
-
-        // --- Check Driver Account ---
-        const { data: driverRow, error: driverError } = await supabase
-          .from("drivers")
-          .select("driver_id, is_verified")
-          .eq("email", userEmail)
-          .maybeSingle();
-
-        if (driverError) throw driverError;
-
-        if (driverRow) {
-          await AsyncStorage.setItem(
-            "userSession",
-            JSON.stringify({ email: userEmail, type: "driver" })
-          );
-
-          if (driverRow.is_verified === false) {
-            router.replace("/drivers/DriverVerification" as Href);
-          } else {
-            router.replace("/(drivertabs)/driverhome" as Href);
-          }
+          // router.replace("/users/LinkRFID");  <-- your RFID linking page
           return;
         }
+
+        // Go to commuter home
+        router.replace("/(usertabs)/home" as Href);
+        return;
       }
-    } catch (err) {
-      console.log("signin error:", err);
-      if (err instanceof Error) {
-        if (err.message.includes("Invalid login credentials")) {
-          setErrorMessage("Incorrect email or password. Please try again.");
+
+      // --- DRIVER LOGIN CHECK ---
+      const { data: driverRow } = await supabase
+        .from("drivers")
+        .select("driver_id, is_verified")
+        .eq("email", userEmail)
+        .maybeSingle();
+
+      if (driverRow) {
+        // Save driver session
+        await AsyncStorage.setItem(
+          "userSession",
+          JSON.stringify({ email: userEmail, type: "driver" })
+        );
+
+        if (!driverRow.is_verified) {
+          router.replace("/drivers/DriverVerification" as Href);
         } else {
-          setErrorMessage(err.message);
+          router.replace("/(drivertabs)/driverhome" as Href);
         }
-      } else {
-        setErrorMessage("Please check your credentials.");
+        return;
       }
+
+      // No role found
+      throw new Error("Account not found in commuters or drivers.");
+
+    } catch (err: any) {
+      console.log("signin error:", err);
+      setErrorMessage(
+        err?.message?.includes("Invalid login credentials")
+          ? "Incorrect email or password."
+          : err?.message || "Login failed. Please try again."
+      );
       setErrorModalVisible(true);
     } finally {
       setLoading(false);
@@ -124,7 +121,7 @@ export default function LoginScreen() {
       <SafeAreaView style={styles.safeArea}>
         <KeyboardAwareScrollView
           contentContainerStyle={styles.container}
-          enableOnAndroid={true}
+          enableOnAndroid
           extraScrollHeight={20}
         >
           <Image
@@ -143,7 +140,6 @@ export default function LoginScreen() {
             title={loading ? "Logging in..." : "Login"}
             onPress={handleSignIn}
           />
-
         </KeyboardAwareScrollView>
 
         <View style={styles.signupContainer}>
