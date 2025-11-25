@@ -22,17 +22,32 @@ export default function CommuterQrCodeScreen() {
   const fetchRfid = async () => {
     try {
       setLoading(true);
+
+      // 1. Get current user
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (userError || !user) throw new Error("User not logged in");
 
-      const { data, error } = await supabase
+      // 2. Get commuter row linked to this user
+      const { data: commuter, error: commuterError } = await supabase
         .from("commuters")
-        .select("rfid")
-        .eq("email", user.email) // or use .eq("id", user.id) if that's your link
+        .select("commuter_id")
+        .eq("email", user.email)    // or eq("user_id", user.id) if that's your link
         .single();
 
-      if (error) throw error;
-      setRfidUID(data?.rfid || null);
+      if (commuterError || !commuter) throw new Error("Commuter not found");
+
+      // 3. Get RFID using commuter_id (foreign key)
+      const { data: rfidData, error: rfidError } = await supabase
+        .from("rfid_cards")
+        .select("rfid_tag")
+        .eq("commuter_id", commuter.commuter_id)
+        .single();
+
+      if (rfidError) throw rfidError;
+
+      // 4. Save RFID to state
+      setRfidUID(rfidData?.rfid_tag || null);
+
     } catch (err) {
       console.error("Error fetching RFID:", err);
       setRfidUID(null);
@@ -56,10 +71,6 @@ export default function CommuterQrCodeScreen() {
       setRefreshing(false);
     }
   }, []);
-
-  const handleRequestNewRfid = async () => {
-    alert("Request for a new RFID card has been submitted!");
-  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -88,7 +99,7 @@ export default function CommuterQrCodeScreen() {
             {rfidUID ? (
               <>
                 <Text style={styles.instruction}>
-                  Show this QR code to the Jeepney’s IoT Camera to Tap-In / Tap-Out
+                  Show this QR code to the IoT Camera to Tap-In / Tap-Out
                 </Text>
 
                 {/* QR Code Display */}
@@ -96,7 +107,6 @@ export default function CommuterQrCodeScreen() {
                   <QRCode value={rfidUID} size={220} backgroundColor="white" color="#000" />
                 </View>
 
-                <Text style={styles.uidText}>RFID UID: {rfidUID}</Text>
               </>
             ) : (
               <View style={styles.noRfidContainer}>
@@ -107,12 +117,8 @@ export default function CommuterQrCodeScreen() {
             )}
 
             {/* QR Trips Info */}
-            <Text style={styles.qrTrips}>QR Trips Days Left: 3 of 3</Text>
+            {/* <Text style={styles.qrTrips}>QR Trips Days Left: 3 of 3</Text> */}
 
-            {/* Request New RFID Button */}
-            <TouchableOpacity style={styles.rfidButton} onPress={handleRequestNewRfid}>
-              <Text style={styles.buttonText}>Request New RFID Card</Text>
-            </TouchableOpacity>
           </>
         )}
       </ScrollView>
