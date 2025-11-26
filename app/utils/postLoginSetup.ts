@@ -9,20 +9,20 @@ export default async function postLoginSetup(userId: string, profile: any) {
 
     // Driver setup
     if (profile.plateNumber) {
-      let plateUrl: string | null = null;
+      let licenseUrl: string | null = null;
 
       if (profile.plateImage) {
         const base64 = await readAsStringAsync(profile.plateImage, { encoding: "base64" });
         const arrayBuffer = decode(base64);
-        const fileName = `${userId}/plate.jpg`;
+        const fileName = `${userId}/license.jpg`;
 
         const { error: storageError } = await supabase.storage
-          .from("plates")
+          .from("plates") // you can rename bucket if needed
           .upload(fileName, arrayBuffer, { contentType: "image/jpeg", upsert: true });
         if (storageError) throw storageError;
 
         const { data: publicUrlData } = supabase.storage.from("plates").getPublicUrl(fileName);
-        plateUrl = publicUrlData?.publicUrl ?? null;
+        licenseUrl = publicUrlData?.publicUrl ?? null;
       }
 
       // Ensure row exists (UPSERT)
@@ -32,7 +32,10 @@ export default async function postLoginSetup(userId: string, profile: any) {
         last_name: profile.lastName,
         email: profile.email,
         plate_no: profile.plateNumber,
-        plate_image_url: plateUrl,
+        license_no: profile.licenseNumber,
+        license_image_url: licenseUrl,
+        capacity_max: profile.capacity_max,
+        puv_type: profile.puv_type,
         created_at: new Date().toISOString(),
       }], { onConflict: "driver_id" });
 
@@ -41,7 +44,7 @@ export default async function postLoginSetup(userId: string, profile: any) {
       console.log("Driver profile setup completed:", userId);
     }
 
-    // Commuter setup
+    // Commuter setup (if needed)
     else {
       let idUrl: string | null = null;
 

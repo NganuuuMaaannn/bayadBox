@@ -1,4 +1,5 @@
 // screens/DriverSignup.tsx
+import { Picker } from "@react-native-picker/picker";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
 import * as SecureStore from "expo-secure-store";
@@ -19,70 +20,127 @@ import AnimatedSuccessModal from "../components/AnimatedSuccessModal";
 import { supabase } from "../supabase/supabaseClient";
 import postLoginSetup from "./utils/postLoginSetup";
 
+type IdType = "PUV Category" | "jeepney" | "taxi";
+
 export default function DriverSignup() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [plateNumber, setPlateNumber] = useState("");
-  const [plateImage, setPlateImage] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [errorModal, setErrorModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
   const [successModal, setSuccessModal] = useState<{ visible: boolean; message: string }>({ visible: false, message: "" });
+  const [idType, setIdType] = useState<IdType | "">("");
+  const [capacity, setCapacity] = useState("");
 
   const router = useRouter();
 
-  // Flexible PH plate regex (ABC 123, ABC 1234, ABC 12D, 123 ABC)
-  const plateRegex = /^([A-Z]{3}\s\d{3,4}|[A-Z]{3}\s\d{2}[A-Z]|[0-9]{3}\s[A-Z]{3})$/;
+  const [licenseNumber, setLicenseNumber] = useState("");
+  const [licenseImage, setLicenseImage] = useState<string | null>(null);
 
-  const pickPlateImage = async () => {
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      Alert.alert("Permission Required", "You need to allow access to photos.");
-      setErrorModal({ visible: true, message: "Permission Required, You need to allow access to photos." });
+  const pickLicenseImage = async () => {
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      setErrorModal({ visible: true, message: "Media library access required." });
       return;
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [4, 3],
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,// ✅ FIXED
       quality: 0.8,
     });
 
-    if (!result.canceled && result.assets.length > 0) {
-      setPlateImage(result.assets[0].uri);
+    if (!result.canceled) {
+      setLicenseImage(result.assets[0].uri);
     }
   };
 
+  const chooseLicenseImageOption = () => {
+    Alert.alert(
+      "Upload License",
+      "Choose an option",
+      [
+        { text: "Take Photo", onPress: captureLicenseImage },
+        { text: "Choose From Gallery", onPress: pickLicenseImage },
+        { text: "Cancel", style: "cancel" }
+      ]
+    );
+  };
+
+  const captureLicenseImage = async () => {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      setErrorModal({ visible: true, message: "Camera access required." });
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images, // ✅ NEW FORMAT
+      quality: 0.8,
+    });
+
+    if (!result.canceled) {
+      setLicenseImage(result.assets[0].uri);
+    }
+  };
+
+  // Flexible PH plate regex (ABC 123, ABC 1234, ABC 12D, 123 ABC)
+  const plateRegex = /^([A-Z]{3}\s\d{3,4}|[A-Z]{3}\s\d{2}[A-Z]|[0-9]{3}\s[A-Z]{3})$/;
+
+
   const handleSignUp = async () => {
+
     if (!firstName.trim() || !lastName.trim() || !email.trim()) {
-      // Alert.alert("Error", "All fields are required.");
       setErrorModal({ visible: true, message: "All fields are required." });
       return;
     }
+
+    if (!licenseNumber.trim()) {
+      setErrorModal({ visible: true, message: "License Number is required." });
+      return;
+    }
+
+    if (!capacity.trim()) {
+      setErrorModal({ visible: true, message: "Capacity is required." });
+      return;
+    }
+
+    if (!idType.trim()) {
+      setErrorModal({ visible: true, message: "Please select a PUV category." });
+      return;
+    }
+
     if (password.length < 8) {
-      // Alert.alert("Error", "Password must be at least 8 characters long.");
-      setErrorModal({ visible: true, message: "Password must be at least 8 characters long." });
+      setErrorModal({
+        visible: true,
+        message: "Password must be at least 8 characters long."
+      });
       return;
     }
+
     if (password !== confirmPassword) {
-      // Alert.alert("Error", "Passwords do not match.");
-      setErrorModal({ visible: true, message: "Passwords do not match." });
+      setErrorModal({
+        visible: true,
+        message: "Passwords do not match."
+      });
       return;
     }
+
     if (!plateRegex.test(plateNumber.toUpperCase())) {
-      // Alert.alert(
-      //   "Invalid Plate Number",
-      //   "Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC."
-      // );
-      setErrorModal({ visible: true, message: "Invalid Plate Number, Accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC." });
+      setErrorModal({
+        visible: true,
+        message: "Invalid Plate Number, accepted formats: ABC 123, ABC 1234, ABC 12D, or 123 ABC."
+      });
       return;
     }
-    if (!plateImage) {
-      // Alert.alert("Error", "Please upload an image of your plate number.");
-      setErrorModal({ visible: true, message: "Please upload an image of your plate number." });
+
+    if (!licenseImage) {
+      setErrorModal({
+        visible: true,
+        message: "Please upload an image of your LTO license."
+      });
       return;
     }
 
@@ -95,33 +153,59 @@ export default function DriverSignup() {
       if (signUpError) throw signUpError;
       if (!signUpData.user) throw new Error("Signup failed. Try again.");
 
-      // 2. Immediately sign in
+      // 2. Sign in immediately
       const { data: loginData, error: loginError } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
       if (loginError) throw loginError;
 
-      // 3. Save session tokens securely
+      // 3. Save tokens
       if (loginData.session) {
         const { access_token, refresh_token } = loginData.session;
         await SecureStore.setItemAsync("access_token", access_token);
         await SecureStore.setItemAsync("refresh_token", refresh_token);
       }
 
-      // 4. Run postLoginSetup with driver profile (no AsyncStorage)
+      // 4. Insert driver profile
       if (loginData.user) {
-        const profile = { firstName, lastName, email, plateNumber, plateImage };
-        await postLoginSetup(loginData.user.id, profile);
+        const profile = {
+          firstName,
+          lastName,
+          email,
+          plate_no: plateNumber,
+          license_no: licenseNumber,
+          license_image_url: licenseImage,
+          capacity_max: Number(capacity),
+          puv_type: idType
+        };
+        await postLoginSetup(loginData.user.id, {
+          firstName,
+          lastName,
+          email,
+          plateNumber: plateNumber,
+          licenseNumber: licenseNumber,
+          plateImage: licenseImage,
+          capacity_max: Number(capacity),
+          puv_type: idType,
+        });
       }
 
-      setSuccessModal({ visible: true, message: "Welcome!, Driver account created and logged in automatically." });
+      setSuccessModal({
+        visible: true,
+        message: "Sign up successful! Driver account created, wait for the admin to verify."
+      });
+
     } catch (error) {
       console.error("Driver signup error:", error);
-      // Alert.alert("Error", error instanceof Error ? error.message : String(error));
-      setErrorModal({ visible: true, message: error instanceof Error ? error.message : String(error) });
+
+      setErrorModal({
+        visible: true,
+        message: error instanceof Error ? error.message : String(error)
+      });
     }
   };
+
 
   return (
     <SafeAreaProvider>
@@ -136,7 +220,7 @@ export default function DriverSignup() {
           message={successModal.message}
           onClose={() => {
             setSuccessModal({ visible: false, message: "" });
-            router.replace("/(drivertabs)/driverhome");
+            router.replace("/drivers/DriverVerification");
           }}
         />
         <KeyboardAwareScrollView
@@ -228,6 +312,8 @@ export default function DriverSignup() {
             </TouchableOpacity>
           </View>
 
+          <View style={styles.line} />
+
           <TextInput
             style={styles.input}
             placeholder="Plate Number"
@@ -236,13 +322,55 @@ export default function DriverSignup() {
             onChangeText={setPlateNumber}
           />
 
-          <TouchableOpacity style={styles.uploadButton} onPress={pickPlateImage}>
+          <View style={styles.pickerContainer}>
+            <Picker
+              selectedValue={idType}
+              onValueChange={(itemValue) => setIdType(itemValue as IdType)}
+            >
+              <Picker.Item label="PUV Category" value="" enabled={false} />
+              <Picker.Item label="Jeepney" value="jeepney" />
+              <Picker.Item label="Taxi" value="taxi" />
+            </Picker>
+          </View>
+
+          <TextInput
+            style={styles.input}
+            placeholder="Capacity"
+            keyboardType="number-pad"
+            value={capacity}
+            onChangeText={(text) => {
+              const numeric = text.replace(/[^0-9]/g, "");
+
+              if (Number(numeric) > 18) {
+                Alert.alert("Note", "Maximum of 10");
+                return;
+              }
+
+              setCapacity(numeric);
+
+              if (numeric.length === 1) {
+                Alert.alert("Note", "Capacity must be precise");
+              }
+            }}
+          />
+
+          <TextInput
+            style={styles.input}
+            placeholder="License Number"
+            autoCapitalize="characters"
+            value={licenseNumber}
+            onChangeText={setLicenseNumber}
+          />
+
+          <TouchableOpacity style={styles.uploadButton} onPress={chooseLicenseImageOption}>
             <Text style={styles.uploadText}>
-              {plateImage ? "Change Plate Image" : "Upload Plate Image"}
+              {licenseImage ? "Change License Image" : "Upload License Image"}
             </Text>
           </TouchableOpacity>
 
-          {plateImage && <Image source={{ uri: plateImage }} style={styles.idPreview} />}
+
+          {licenseImage && <Image source={{ uri: licenseImage }} style={styles.idPreview} />}
+
 
           <TouchableOpacity style={styles.signUpButton} onPress={handleSignUp}>
             <Text style={styles.signUpText}>Sign Up</Text>
@@ -323,7 +451,8 @@ const styles = StyleSheet.create({
     width: "100%",
     height: 220,
     borderRadius: 8,
-    marginBottom: 15,
+    marginTop: 10,
+    marginBottom: 10,
   },
   signUpButton: {
     backgroundColor: "#5C2928",
@@ -362,5 +491,19 @@ const styles = StyleSheet.create({
     width: 20,
     height: 10,
     tintColor: "#888",
+  },
+  pickerContainer: {
+    width: "100%",
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    backgroundColor: "#fff",
+    marginBottom: 15,
+  },
+  line: {
+    width: "100%",
+    height: 1,
+    backgroundColor: "#ccc",
+    marginVertical: 20,
   },
 });
