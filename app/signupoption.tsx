@@ -12,7 +12,7 @@ export default function LoginScreen() {
   };
 
   const handleDriverSignUp = () => {
-    router.push("/driversignup-new");
+    router.push("/driversignup");
   };
 
   return (
