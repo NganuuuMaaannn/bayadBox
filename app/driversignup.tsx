@@ -341,8 +341,8 @@ export default function DriverSignup() {
             onChangeText={(text) => {
               const numeric = text.replace(/[^0-9]/g, "");
 
-              if (Number(numeric) > 18) {
-                Alert.alert("Note", "Maximum of 10");
+              if (Number(numeric) > 24) {
+                Alert.alert("Note", "Maximum of 24");
                 return;
               }
 
