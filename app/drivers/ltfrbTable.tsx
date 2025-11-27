@@ -1,15 +1,15 @@
-import React, { useEffect, useState, useCallback } from "react";
+import { supabase } from "@/supabase/supabaseClient";
+import { Ionicons } from "@expo/vector-icons";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  View,
-  Text,
   ActivityIndicator,
-  StyleSheet,
-  ScrollView,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
-import { supabase } from "@/supabase/supabaseClient";
 
 interface FareTable {
   distance_km: string;
@@ -49,7 +49,7 @@ export default function PayoutScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerTitle}>LTFRB Fare Table</Text>
+          <Text style={styles.headerTitle}>Jeepney Fare Table</Text>
         </View>
         <Ionicons name="document-text-outline" style={styles.titleIcon} />
       </View>

@@ -80,13 +80,13 @@ export default function DriverTapInTapOut() {
 
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
       const { data: commuterData } = await supabase
-        .from("commuters")
-        .select("commuter_id, rfid")
+        .from("rfid_cards")
+        .select("commuter_id, rfid_tag")
         .in("commuter_id", commuterIds);
 
       for (const trip of tripData) {
         const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
-        trip.rfid = commuter?.rfid || "Unknown";
+        trip.rfid = commuter?.rfid_tag || "Unknown";
         if (trip.start_lat && trip.start_lng)
           trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
         if (trip.end_lat && trip.end_lng)
