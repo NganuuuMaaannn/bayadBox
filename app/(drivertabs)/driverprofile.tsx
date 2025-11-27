@@ -1,22 +1,22 @@
+import { supabase } from "@/supabase/supabaseClient";
 import { Ionicons } from "@expo/vector-icons";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
-  Alert,
-  TextInput,
-  Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as SecureStore from "expo-secure-store";
-import { supabase } from "@/supabase/supabaseClient";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function DriverProfile() {
   const [userData, setUserData] = useState<any>(null);
@@ -276,7 +276,7 @@ export default function DriverProfile() {
         >
           <View style={styles.cardRow}>
             <Ionicons name="document-text-outline" size={20} color="#5C2928" />
-            <Text style={styles.cardText}>LTFRB Fare Table</Text>
+            <Text style={styles.cardText}>Jeepney Fare Table</Text>
           </View>
           <Ionicons name="chevron-down" size={18} color="#5C2928" />
         </TouchableOpacity>

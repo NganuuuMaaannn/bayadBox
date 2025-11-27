@@ -212,17 +212,17 @@ export default function DriverHome() {
 
       // 🔹 Fetch commuter RFID data
       const commuterIds = [...new Set(tripData.map((t) => t.commuter_id))];
-      const { data: commuterData } = await supabase
-        .from("commuters")
-        .select("commuter_id, rfid")
+      const { data: rfidData } = await supabase
+        .from("rfid_cards")
+        .select("commuter_id, rfid_tag")
         .in("commuter_id", commuterIds);
 
       // 🔹 Initial trip mapping
       const initialTrips = tripData.slice(0, 3).map((trip) => {
-        const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
+        const card = rfidData?.find((c) => c.commuter_id === trip.commuter_id);
         return {
           ...trip,
-          rfid: commuter?.rfid || "Unknown",
+          rfid: card?.rfid_tag || "Unknown",
           start_name: "Loading...",
           end_name: trip.status === "pending" ? "Pending" : "Loading...",
         };
