@@ -1,16 +1,18 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import {
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
   View,
   ActivityIndicator,
   RefreshControl,
+  TouchableOpacity,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
 
 interface Trip {
   trip_id: string;
@@ -37,35 +39,136 @@ interface TripWithRFID extends Trip {
 export default function DriverTapInTapOut() {
   const insets = useSafeAreaInsets();
   const [tripsByDate, setTripsByDate] = useState<Record<string, TripWithRFID[]>>({});
+  const [trips, setTrips] = useState<TripWithRFID[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const landmarkCache = new Map<string, string>();
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(true);
+  const landmarkCacheRef = useRef<Map<string, string>>(new Map());
+  const LOCATIONIQ_KEY =
+    process.env.EXPO_PUBLIC_LOCATIONIQ_KEY ??
+    Constants.expoConfig?.extra?.locationiqKey ??
+    (Constants as any).manifest?.extra?.locationiqKey;
+  const LOCATIONIQ_SOURCE = process.env.EXPO_PUBLIC_LOCATIONIQ_KEY
+    ? "env"
+    : Constants.expoConfig?.extra?.locationiqKey || (Constants as any).manifest?.extra?.locationiqKey
+    ? "app.json"
+    : "none";
+  const locationIqLoggedRef = useRef(false);
 
   /** Reverse geocode (cached) */
-  const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
+  const getLandmarkName = useCallback(async (lat: number, lng: number): Promise<string> => {
+    if (!locationIqLoggedRef.current) {
+      console.log("LocationIQ key present:", Boolean(LOCATIONIQ_KEY), "source:", LOCATIONIQ_SOURCE);
+      locationIqLoggedRef.current = true;
+    }
+
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
-    if (landmarkCache.has(key)) return landmarkCache.get(key)!;
+    const cached = landmarkCacheRef.current.get(key);
+    if (cached && cached !== "Unknown") return cached;
+
     try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-        { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
-      );
-      if (!res.ok) return "Unknown";
-      const data = await res.json();
-      const name = data.display_name?.split(",")[0] || "Unknown";
-      landmarkCache.set(key, name);
-      return name;
+      const fetchReverse = async (url: string, isLocationIq: boolean) => {
+        let res = await fetch(url, {
+          headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" },
+        });
+        if (res.status === 429) {
+          await new Promise((r) => setTimeout(r, 1000));
+          res = await fetch(url, {
+            headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" },
+          });
+        }
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          throw new Error(`Reverse geocode failed (${res.status}) ${text}`);
+        }
+        const json = await res.json();
+        if (isLocationIq && json?.error) {
+          throw new Error(`LocationIQ error: ${json.error}`);
+        }
+        return json;
+      };
+
+      let data: any;
+      if (LOCATIONIQ_KEY) {
+        try {
+          const locationIqUrl = `https://us1.locationiq.com/v1/reverse?key=${LOCATIONIQ_KEY}&lat=${lat}&lon=${lng}&format=json&addressdetails=1`;
+          data = await fetchReverse(locationIqUrl, true);
+        } catch (err) {
+          console.warn("LocationIQ failed, falling back to Nominatim:", err);
+          const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&addressdetails=1&zoom=18`;
+          data = await fetchReverse(nominatimUrl, false);
+        }
+      } else {
+        const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&addressdetails=1&zoom=18`;
+        data = await fetchReverse(nominatimUrl, false);
+      }
+
+      const address = data.address ?? {};
+      const name =
+        data.name ??
+        address.attraction ??
+        address.landmark ??
+        address.amenity ??
+        address.building ??
+        address.tourism ??
+        address.shop ??
+        address.road ??
+        address.neighbourhood ??
+        address.suburb ??
+        address.village ??
+        address.town ??
+        address.city ??
+        address.state ??
+        data.display_name?.split(",")[0];
+      const fallbackParts = [
+        address.road,
+        address.suburb ?? address.neighbourhood,
+        address.city ?? address.town ?? address.village,
+        address.state,
+      ].filter(Boolean);
+      const finalName = name || (fallbackParts.length ? fallbackParts.join(", ") : "Nearby location");
+
+      if (finalName !== "Unknown") {
+        landmarkCacheRef.current.set(key, finalName);
+        void AsyncStorage.setItem(
+          LANDMARK_CACHE_KEY,
+          JSON.stringify(Object.fromEntries(landmarkCacheRef.current))
+        );
+      }
+      return finalName;
     } catch {
       return "Unknown";
     }
-  };
+  }, [LOCATIONIQ_KEY]);
 
   /** Fetch driver's trips + RFID + landmarks */
   const CACHE_KEY = "driver:tripLogs";
+  const LANDMARK_CACHE_KEY = "commuter:landmarksCache";
+  const PAGE_SIZE = 10;
 
-  const fetchTrips = useCallback(async (isRefreshing = false) => {
+  const groupTrips = (items: TripWithRFID[]) => {
+    const grouped: Record<string, TripWithRFID[]> = {};
+    for (const trip of items) {
+      const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      });
+      if (!grouped[dateKey]) grouped[dateKey] = [];
+      grouped[dateKey].push(trip);
+    }
+    return grouped;
+  };
+
+  const fetchTrips = useCallback(async (pageToLoad = 0, append = false) => {
     try {
-      if (!isRefreshing) setLoading(true);
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
@@ -74,7 +177,8 @@ export default function DriverTapInTapOut() {
         .from("trips")
         .select("*")
         .eq("driver_id", user.id)
-        .order("created_at", { ascending: false });
+        .order("created_at", { ascending: false })
+        .range(pageToLoad * PAGE_SIZE, pageToLoad * PAGE_SIZE + PAGE_SIZE - 1);
 
       if (error || !tripData) return;
 
@@ -84,56 +188,69 @@ export default function DriverTapInTapOut() {
         .select("commuter_id, rfid_tag")
         .in("commuter_id", commuterIds);
 
-      for (const trip of tripData) {
-        const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
-        trip.rfid = commuter?.rfid_tag || "Unknown";
-        if (trip.start_lat && trip.start_lng)
-          trip.start_name = await getLandmarkName(trip.start_lat, trip.start_lng);
-        if (trip.end_lat && trip.end_lng)
-          trip.end_name = await getLandmarkName(trip.end_lat, trip.end_lng);
-      }
+      const enriched = await Promise.all(
+        tripData.map(async (trip) => {
+          const commuter = commuterData?.find((c) => c.commuter_id === trip.commuter_id);
+          const startLat = Number(trip.start_lat);
+          const startLng = Number(trip.start_lng);
+          const endLat = Number(trip.end_lat);
+          const endLng = Number(trip.end_lng);
+          const hasStart = Number.isFinite(startLat) && Number.isFinite(startLng);
+          const hasEnd = Number.isFinite(endLat) && Number.isFinite(endLng);
 
-      const grouped: Record<string, TripWithRFID[]> = {};
-      for (const trip of tripData) {
-        const dateKey = new Date(trip.created_at).toLocaleDateString("en-US", {
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-        });
-        if (!grouped[dateKey]) grouped[dateKey] = [];
-        grouped[dateKey].push(trip);
-      }
+          const start_name = hasStart ? await getLandmarkName(startLat, startLng) : "No Data";
+          const end_name = hasEnd ? await getLandmarkName(endLat, endLng) : "N/A";
 
-      // 🧠 Check if there’s any difference from cached data
-      const cached = await AsyncStorage.getItem(CACHE_KEY);
-      const cachedJSON = cached ? JSON.parse(cached) : null;
-      const newDataString = JSON.stringify(grouped);
-      const oldDataString = JSON.stringify(cachedJSON);
+          return {
+            ...trip,
+            rfid: commuter?.rfid_tag || "Unknown",
+            start_name,
+            end_name,
+          };
+        })
+      );
 
-      if (newDataString !== oldDataString) {
-        await AsyncStorage.setItem(CACHE_KEY, newDataString);
-        console.log("📝 Updated trip cache (data changed)");
-        setTripsByDate(grouped);
-      } else {
-        console.log("✅ Cache already up to date");
-      }
+      setTrips((prev) => {
+        const merged = append ? [...prev, ...enriched] : enriched;
+        const byId = new Map<string, TripWithRFID>();
+        merged.forEach((t) => byId.set(t.trip_id, t));
+        const mergedUnique = Array.from(byId.values());
+
+        setTripsByDate(groupTrips(mergedUnique));
+        void AsyncStorage.setItem(CACHE_KEY, JSON.stringify(mergedUnique));
+        return mergedUnique;
+      });
+      setHasMore(tripData.length === PAGE_SIZE);
     } catch (err) {
       console.error("Fetch trips failed:", err);
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
-  }, []);
+  }, [PAGE_SIZE, getLandmarkName]);
 
   /** Realtime updates */
   useEffect(() => {
     let channel: any = null;
 
     (async () => {
+      const storedLandmarks = await AsyncStorage.getItem(LANDMARK_CACHE_KEY);
+      if (storedLandmarks) {
+        try {
+          landmarkCacheRef.current = new Map(Object.entries(JSON.parse(storedLandmarks)));
+        } catch {}
+      }
+
       // 🧠 1. Load cache immediately (instant UI)
       const cached = await AsyncStorage.getItem(CACHE_KEY);
       if (cached) {
         try {
-          setTripsByDate(JSON.parse(cached));
+          const parsed = JSON.parse(cached);
+          const cachedTrips = Array.isArray(parsed)
+            ? parsed
+            : Object.values(parsed).flat();
+          setTrips(cachedTrips);
+          setTripsByDate(groupTrips(cachedTrips));
           setLoading(false);
           console.log("✅ Loaded trips from cache instantly");
         } catch {
@@ -168,7 +285,7 @@ export default function DriverTapInTapOut() {
 
       // 🧩 4. If no cache exists (first login), do initial fetch
       if (!cached) {
-        await fetchTrips();
+        await fetchTrips(0, false);
       }
     })();
 
@@ -180,9 +297,18 @@ export default function DriverTapInTapOut() {
   /** Manual refresh */
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await fetchTrips();
+    setPage(0);
+    setHasMore(true);
+    await fetchTrips(0, false);
     setRefreshing(false);
   }, [fetchTrips]);
+
+  const onLoadMore = useCallback(async () => {
+    if (loading || loadingMore || !hasMore) return;
+    const nextPage = page + 1;
+    setPage(nextPage);
+    await fetchTrips(nextPage, true);
+  }, [fetchTrips, hasMore, loading, loadingMore, page]);
 
   const formatTime = (timestamp: string) => {
     if (!timestamp) return "N/A";
@@ -207,88 +333,100 @@ export default function DriverTapInTapOut() {
           <Text style={{ color: "#5C2928", marginTop: 8 }}>Loading trips please wait...</Text>
         </View>
       ) : (
-        <ScrollView
+        <SectionList
           style={styles.scrollArea}
           showsVerticalScrollIndicator={false}
+          sections={Object.entries(tripsByDate).map(([title, data]) => ({ title, data }))}
+          keyExtractor={(item, index) => `${item.trip_id}-${index}`}
           refreshControl={
-            <RefreshControl
-              refreshing={refreshing}
-              onRefresh={onRefresh}
-              tintColor="#5C2928"
-            />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5C2928" />
           }
           contentContainerStyle={[
-            styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }
+            styles.scrollContainer,
+            { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) },
           ]}
-        >
-          {Object.keys(tripsByDate).length === 0 ? (
-            <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>No trips found.</Text>
-          ) : (
-            Object.entries(tripsByDate).map(([date, dayTrips]) => (
-              <View key={date} style={{ marginBottom: 18 }}>
-                {/* Date Header */}
-                <Text style={styles.dateHeader}>{date}</Text>
-
-                {dayTrips.map((trip, index) => (
-                  <View key={trip.trip_id || index} style={styles.logCard}>
-                    {/* Left Section */}
-                    <View style={styles.leftSection}>
-                      <View style={styles.row}>
-                        <Ionicons name="person-circle" size={40} color="black" style={styles.avatar} />
-                        <View>
-                          <Text style={styles.rfid}>RFID: {trip.rfid}</Text>
-                          <Text style={styles.fare}>PHP {trip.fare_amount?.toFixed(2) || "N/A"}</Text>
-                        </View>
-                      </View>
-                      <View
-                        style={[
-                          styles.statusBox,
-                          trip.status === "pending" ? styles.pending : styles.completed,
-                        ]}
-                      >
-                        <Text style={styles.statusText}>
-                          {trip.status === "pending" ? "Pending Tap-Out" : "Completed"}
-                        </Text>
-                      </View>
-                    </View>
-
-                    {/* Right Section */}
-                    <View style={styles.rightSection}>
-                      <View style={styles.block}>
-                        <Text style={styles.label}>Tap-In</Text>
-                        <View style={styles.rowBetween}>
-                          <Text style={styles.time}>{formatTime(trip.created_at)}</Text>
-                          <Text style={styles.terminal} numberOfLines={1} ellipsizeMode="tail">
-                            {trip.start_name}
-                          </Text>
-                        </View>
-                      </View>
-
-                      <View style={styles.divider} />
-
-                      <View style={styles.block}>
-                        <Text style={styles.label}>Tap-Out</Text>
-                        <View style={styles.rowBetween}>
-                          <Text
-                            style={[
-                              styles.time,
-                              trip.status === "pending" ? { color: "red" } : { color: "black" },
-                            ]}
-                          >
-                            {trip.status === "pending" ? "Pending" : formatTime(trip.updated_at)}
-                          </Text>
-                          <Text style={styles.terminal} numberOfLines={1} ellipsizeMode="tail">
-                            {trip.end_name}
-                          </Text>
-                        </View>
-                      </View>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            ))
+          onEndReached={onLoadMore}
+          onEndReachedThreshold={0.4}
+          ListEmptyComponent={
+            <Text style={{ textAlign: "center", marginTop: 40, color: "#777" }}>
+              No trips found.
+            </Text>
+          }
+          ListFooterComponent={
+            <View style={{ paddingVertical: 16, alignItems: "center" }}>
+              {loadingMore ? (
+                <Text style={{ color: "#5C2928" }}>Loading more trips...</Text>
+              ) : hasMore ? (
+                <TouchableOpacity onPress={onLoadMore}>
+                  <Text style={{ color: "#5C2928", fontWeight: "bold" }}>
+                    Load more trips
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <Text style={{ color: "#777" }}>No more trips</Text>
+              )}
+            </View>
+          }
+          renderSectionHeader={({ section: { title } }) => (
+            <Text style={styles.dateHeader}>{title}</Text>
           )}
-        </ScrollView>
+          renderItem={({ item: trip }) => (
+            <View style={styles.logCard}>
+              {/* Left Section */}
+              <View style={styles.leftSection}>
+                <View style={styles.row}>
+                  <Ionicons name="person-circle" size={40} color="black" style={styles.avatar} />
+                  <View>
+                    <Text style={styles.rfid}>RFID: {trip.rfid}</Text>
+                    <Text style={styles.fare}>PHP {trip.fare_amount?.toFixed(2) || "N/A"}</Text>
+                  </View>
+                </View>
+                <View
+                  style={[
+                    styles.statusBox,
+                    trip.status === "pending" ? styles.pending : styles.completed,
+                  ]}
+                >
+                  <Text style={styles.statusText}>
+                    {trip.status === "pending" ? "Pending Tap-Out" : "Completed"}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Right Section */}
+              <View style={styles.rightSection}>
+                <View style={styles.block}>
+                  <Text style={styles.label}>Tap-In</Text>
+                  <View style={styles.rowBetween}>
+                    <Text style={styles.time}>{formatTime(trip.created_at)}</Text>
+                    <Text style={styles.terminal} numberOfLines={1} ellipsizeMode="tail">
+                      {trip.start_name}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.divider} />
+
+                <View style={styles.block}>
+                  <Text style={styles.label}>Tap-Out</Text>
+                  <View style={styles.rowBetween}>
+                    <Text
+                      style={[
+                        styles.time,
+                        trip.status === "pending" ? { color: "red" } : { color: "black" },
+                      ]}
+                    >
+                      {trip.status === "pending" ? "Pending" : formatTime(trip.updated_at)}
+                    </Text>
+                    <Text style={styles.terminal} numberOfLines={1} ellipsizeMode="tail">
+                      {trip.end_name}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
+          )}
+        />
       )}
     </SafeAreaView>
   );

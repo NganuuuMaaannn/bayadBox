@@ -14,6 +14,7 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { supabase } from "@/supabase/supabaseClient";
+import Constants from "expo-constants";
 
 interface Trip {
   trip_id: string;
@@ -48,47 +49,103 @@ export default function HomeScreen() {
   const [balance, setBalance] = useState<number>(0);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingTrips, setLoadingTrips] = useState(true);
-  const [landmarkCache, setLandmarkCache] = useState<Map<string, string>>(new Map());
+  const landmarkCacheRef = useRef<Map<string, string>>(new Map());
+  const LOCATIONIQ_KEY =
+    process.env.EXPO_PUBLIC_LOCATIONIQ_KEY ??
+    Constants.expoConfig?.extra?.locationiqKey ??
+    (Constants as any).manifest?.extra?.locationiqKey;
+  const LOCATIONIQ_SOURCE = process.env.EXPO_PUBLIC_LOCATIONIQ_KEY
+    ? "env"
+    : Constants.expoConfig?.extra?.locationiqKey || (Constants as any).manifest?.extra?.locationiqKey
+    ? "app.json"
+    : "none";
+  const locationIqLoggedRef = useRef(false);
 
   const CACHE_KEY = "commuter:homeCache";
   const LANDMARK_CACHE_KEY = "commuter:landmarksCache";
 
-  const delay = (ms: number) => new Promise((res) => setTimeout(res, ms));
-
   /** Reverse geocode */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
-    const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
-    if (landmarkCache.has(key)) return landmarkCache.get(key)!;
-
-    const fetchName = async (): Promise<string> => {
-      try {
-        const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-          { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
-        );
-        if (!res.ok) return "Unknown";
-        const data = await res.json();
-        const name = data.display_name?.split(",")[0] || "Unknown";
-        return name;
-      } catch {
-        return "Unknown";
-      }
-    };
-
-    await delay(250); // slow down requests
-    let name = await fetchName();
-    if (name === "Unknown") {
-      console.log(`⚠️ Retry geocode for ${key}`);
-      await delay(600);
-      name = await fetchName();
+    if (!locationIqLoggedRef.current) {
+      console.log("LocationIQ key present:", Boolean(LOCATIONIQ_KEY), "source:", LOCATIONIQ_SOURCE);
+      locationIqLoggedRef.current = true;
     }
 
-    const updated = new Map(landmarkCache);
-    updated.set(key, name);
-    setLandmarkCache(updated);
-    await AsyncStorage.setItem(LANDMARK_CACHE_KEY, JSON.stringify(Object.fromEntries(updated)));
+    const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const cached = landmarkCacheRef.current.get(key);
+    if (cached) return cached;
 
-    return name;
+    try {
+      const fetchReverse = async (url: string, isLocationIq: boolean) => {
+        let res = await fetch(url, {
+          headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" },
+        });
+        if (res.status === 429) {
+          await new Promise((r) => setTimeout(r, 1000));
+          res = await fetch(url, {
+            headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" },
+          });
+        }
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          throw new Error(`Reverse geocode failed (${res.status}) ${text}`);
+        }
+        const json = await res.json();
+        if (isLocationIq && json?.error) {
+          throw new Error(`LocationIQ error: ${json.error}`);
+        }
+        return json;
+      };
+
+      let data: any;
+      if (LOCATIONIQ_KEY) {
+        try {
+          const locationIqUrl = `https://us1.locationiq.com/v1/reverse?key=${LOCATIONIQ_KEY}&lat=${lat}&lon=${lng}&format=json&addressdetails=1`;
+          data = await fetchReverse(locationIqUrl, true);
+        } catch (err) {
+          console.warn("LocationIQ failed, falling back to Nominatim:", err);
+          const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&addressdetails=1&zoom=18`;
+          data = await fetchReverse(nominatimUrl, false);
+        }
+      } else {
+        const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&addressdetails=1&zoom=18`;
+        data = await fetchReverse(nominatimUrl, false);
+      }
+
+      const address = data.address ?? {};
+      const name =
+        data.name ??
+        address.attraction ??
+        address.landmark ??
+        address.amenity ??
+        address.building ??
+        address.tourism ??
+        address.shop ??
+        address.road ??
+        address.neighbourhood ??
+        address.suburb ??
+        address.village ??
+        address.town ??
+        address.city ??
+        address.state ??
+        data.display_name?.split(",")[0];
+      const fallbackParts = [
+        address.road,
+        address.suburb ?? address.neighbourhood,
+        address.city ?? address.town ?? address.village,
+        address.state,
+      ].filter(Boolean);
+      const finalName = name || (fallbackParts.length ? fallbackParts.join(", ") : "Nearby location");
+
+      landmarkCacheRef.current.set(key, finalName);
+      void AsyncStorage.setItem(
+        LANDMARK_CACHE_KEY,
+        JSON.stringify(Object.fromEntries(landmarkCacheRef.current))
+      );
+      return finalName;
+    } catch {
+      return "Unknown";
+    }
   };
 
   /** Load balance + top-ups */
@@ -151,11 +208,17 @@ export default function HomeScreen() {
     // 🧠 Pre-resolve landmarks before updating state
     const resolved = await Promise.all(
       trips.map(async (t) => {
-        const start_name =
-          t.start_lat && t.start_lng ? await getLandmarkName(t.start_lat, t.start_lng) : "No Data";
+        const startLat = Number(t.start_lat);
+        const startLng = Number(t.start_lng);
+        const endLat = Number(t.end_lat);
+        const endLng = Number(t.end_lng);
+        const hasStart = Number.isFinite(startLat) && Number.isFinite(startLng);
+        const hasEnd = Number.isFinite(endLat) && Number.isFinite(endLng);
+
+        const start_name = hasStart ? await getLandmarkName(startLat, startLng) : "No Data";
         const end_name =
-          t.end_lat && t.end_lng && t.status !== "pending"
-            ? await getLandmarkName(t.end_lat, t.end_lng)
+          t.status !== "pending" && hasEnd
+            ? await getLandmarkName(endLat, endLng)
             : t.status === "pending"
             ? "Pending"
             : "N/A";
@@ -191,7 +254,7 @@ export default function HomeScreen() {
       const stored = await AsyncStorage.getItem(LANDMARK_CACHE_KEY);
       if (stored) {
         try {
-          setLandmarkCache(new Map(Object.entries(JSON.parse(stored))));
+          landmarkCacheRef.current = new Map(Object.entries(JSON.parse(stored)));
           console.log("✅ Loaded landmark cache");
         } catch {}
       }
@@ -472,3 +535,4 @@ const styles = StyleSheet.create({
   historyDesc: { fontSize: 16, fontWeight: "bold", flex: 1 },
   topupHistoryAmount: { fontWeight: "bold", fontSize: 16, color: "#008000" },
 });
+

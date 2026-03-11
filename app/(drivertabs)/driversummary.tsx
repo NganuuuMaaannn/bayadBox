@@ -8,10 +8,11 @@ import {
   ActivityIndicator,
   RefreshControl,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "@/supabase/supabaseClient";
 
 export default function DriverSummary() {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [dailyFares, setDailyFares] = useState<Record<string, { totalFare: number }>>({});
@@ -87,6 +88,9 @@ export default function DriverSummary() {
 
       <ScrollView
         style={styles.scrollArea}
+        contentContainerStyle={[
+          styles.scrollContainer, { paddingBottom: insets.bottom + (insets.bottom > 0 ? 80 : 120) }
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -134,7 +138,8 @@ export default function DriverSummary() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F4F8" },
-  scrollArea: { flex: 1, padding: 16 },
+  scrollArea: { flex: 1},
+  scrollContainer: { paddingHorizontal: 16, paddingBottom: 20 },
   header: {
     backgroundColor: "#5C2928",
     padding: 20,

@@ -70,6 +70,7 @@
       "typedRoutes": true
     },
     "extra": {
+      "locationiqKey": "pk.bb25ae12704e5a1dfea815db39141483",
       "router": {},
       "eas": {
         "projectId": "0515d445-e702-4c8e-9a02-1f063c0cffba"

@@ -16,6 +16,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { supabase } from "@/supabase/supabaseClient";
 import { AppState } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
 
 interface Trip {
   trip_id: string;
@@ -45,11 +46,22 @@ export default function DriverHome() {
   const [refreshing, setRefreshing] = useState(false);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [todayFare, setTodayFare] = useState<number>(0);
-  const landmarkCache = new Map<string, string>();
+  const landmarkCacheRef = useRef<Map<string, string>>(new Map());
+  const LOCATIONIQ_KEY =
+    process.env.EXPO_PUBLIC_LOCATIONIQ_KEY ??
+    Constants.expoConfig?.extra?.locationiqKey ??
+    (Constants as any).manifest?.extra?.locationiqKey;
+  const LOCATIONIQ_SOURCE = process.env.EXPO_PUBLIC_LOCATIONIQ_KEY
+    ? "env"
+    : Constants.expoConfig?.extra?.locationiqKey || (Constants as any).manifest?.extra?.locationiqKey
+    ? "app.json"
+    : "none";
+  const locationIqLoggedRef = useRef(false);
   const processedTrips = useRef(new Set<string>());
   const [iotStatus, setIotStatus] = useState<"unknown" | "online" | "offline">("unknown");
   const [showIotModal, setShowIotModal] = useState(false);
   const CACHE_KEY = "driver:homeCache";
+  const LANDMARK_CACHE_KEY = "commuter:landmarksCache";
 
   useEffect(() => {
     let channel: any;
@@ -142,20 +154,98 @@ export default function DriverHome() {
     };
   }, []);
 
-  /** Reverse geocode with caching */
+  useEffect(() => {
+    (async () => {
+      const stored = await AsyncStorage.getItem(LANDMARK_CACHE_KEY);
+      if (stored) {
+        try {
+          landmarkCacheRef.current = new Map(Object.entries(JSON.parse(stored)));
+        } catch {}
+      }
+    })();
+  }, []);
+
+    /** Reverse geocode with caching */
   const getLandmarkName = async (lat: number, lng: number): Promise<string> => {
+    if (!locationIqLoggedRef.current) {
+      console.log("LocationIQ key present:", Boolean(LOCATIONIQ_KEY), "source:", LOCATIONIQ_SOURCE);
+      locationIqLoggedRef.current = true;
+    }
+
     const key = `${lat.toFixed(4)},${lng.toFixed(4)}`;
-    if (landmarkCache.has(key)) return landmarkCache.get(key)!;
+    const cached = landmarkCacheRef.current.get(key);
+    if (cached && cached !== "Unknown") return cached;
+
     try {
-      const res = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json`,
-        { headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" } }
-      );
-      if (!res.ok) return "Unknown";
-      const data = await res.json();
-      const name = data.display_name?.split(",")[0] || "Unknown";
-      landmarkCache.set(key, name);
-      return name;
+      const fetchReverse = async (url: string, isLocationIq: boolean) => {
+        let res = await fetch(url, {
+          headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" },
+        });
+        if (res.status === 429) {
+          await new Promise((r) => setTimeout(r, 1000));
+          res = await fetch(url, {
+            headers: { "User-Agent": "BayadBox/1.0", "Accept-Language": "en" },
+          });
+        }
+        if (!res.ok) {
+          const text = await res.text().catch(() => "");
+          throw new Error(`Reverse geocode failed (${res.status}) ${text}`);
+        }
+        const json = await res.json();
+        if (isLocationIq && json?.error) {
+          throw new Error(`LocationIQ error: ${json.error}`);
+        }
+        return json;
+      };
+
+      let data: any;
+      if (LOCATIONIQ_KEY) {
+        try {
+          const locationIqUrl = `https://us1.locationiq.com/v1/reverse?key=${LOCATIONIQ_KEY}&lat=${lat}&lon=${lng}&format=json&addressdetails=1`;
+          data = await fetchReverse(locationIqUrl, true);
+        } catch (err) {
+          console.warn("LocationIQ failed, falling back to Nominatim:", err);
+          const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&addressdetails=1&zoom=18`;
+          data = await fetchReverse(nominatimUrl, false);
+        }
+      } else {
+        const nominatimUrl = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=jsonv2&addressdetails=1&zoom=18`;
+        data = await fetchReverse(nominatimUrl, false);
+      }
+
+      const address = data.address ?? {};
+      const name =
+        data.name ??
+        address.attraction ??
+        address.landmark ??
+        address.amenity ??
+        address.building ??
+        address.tourism ??
+        address.shop ??
+        address.road ??
+        address.neighbourhood ??
+        address.suburb ??
+        address.village ??
+        address.town ??
+        address.city ??
+        address.state ??
+        data.display_name?.split(",")[0];
+      const fallbackParts = [
+        address.road,
+        address.suburb ?? address.neighbourhood,
+        address.city ?? address.town ?? address.village,
+        address.state,
+      ].filter(Boolean);
+      const finalName = name || (fallbackParts.length ? fallbackParts.join(", ") : "Nearby location");
+
+      if (finalName !== "Unknown") {
+        landmarkCacheRef.current.set(key, finalName);
+        void AsyncStorage.setItem(
+          LANDMARK_CACHE_KEY,
+          JSON.stringify(Object.fromEntries(landmarkCacheRef.current))
+        );
+      }
+      return finalName;
     } catch {
       return "Unknown";
     }
@@ -233,14 +323,18 @@ export default function DriverHome() {
       // 🔹 Add landmark names
       const withLandmarks = await Promise.all(
         initialTrips.map(async (trip) => {
-          const startName =
-            trip.start_lat && trip.start_lng
-              ? await getLandmarkName(trip.start_lat, trip.start_lng)
-              : "No Data";
+          const startLat = Number(trip.start_lat);
+          const startLng = Number(trip.start_lng);
+          const endLat = Number(trip.end_lat);
+          const endLng = Number(trip.end_lng);
+          const hasStart = Number.isFinite(startLat) && Number.isFinite(startLng);
+          const hasEnd = Number.isFinite(endLat) && Number.isFinite(endLng);
+
+          const startName = hasStart ? await getLandmarkName(startLat, startLng) : "No Data";
           const endName =
-            trip.status === "pending" || !trip.end_lat || !trip.end_lng
+            trip.status === "pending" || !hasEnd
               ? "N/A"
-              : await getLandmarkName(trip.end_lat, trip.end_lng);
+              : await getLandmarkName(endLat, endLng);
           return { ...trip, start_name: startName, end_name: endName };
         })
       );
@@ -313,8 +407,9 @@ export default function DriverHome() {
               .maybeSingle();
 
             const startName =
-              newTrip.start_lat && newTrip.start_lng
-                ? await getLandmarkName(newTrip.start_lat, newTrip.start_lng)
+              Number.isFinite(Number(newTrip.start_lat)) &&
+              Number.isFinite(Number(newTrip.start_lng))
+                ? await getLandmarkName(Number(newTrip.start_lat), Number(newTrip.start_lng))
                 : "No Data";
 
             setTrips((prev) => [
@@ -716,3 +811,4 @@ const styles = StyleSheet.create({
     alignItems: "center"
   },
 });
+
